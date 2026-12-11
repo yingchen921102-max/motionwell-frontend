@@ -1,0 +1,311 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model (all documents are private to users/{uid})
+    // ===============================================================
+    // users/{uid}: displayName string 1..80 chars; email string <=254 chars;
+    // photoURL empty or HTTPS URL <=2048 chars; primaryGoal enum habit /
+    // strength / endurance; weeklyTargetSessions integer 1..7; timeZone
+    // string 1..80 chars; setupComplete boolean; aiConsentAt nullable
+    // timestamp; createdAt/updatedAt timestamps.
+    // plans/{id}: title string 1..80 chars; activityType enum strength/cardio;
+    // scheduledAt timestamp; timeZone string 1..80 chars;
+    // plannedDurationMin nullable number 1..300; reminderEnabled boolean;
+    // status enum planned/completed/skipped/cancelled;
+    // completedWorkoutId nullable string <=128 chars; timestamps.
+    // workouts/{id}: activityType enum strength/cardio; title string 1..80;
+    // performedAt timestamp; durationMin integer 1..1440; nullable
+    // distanceKm 0..10000; nullable avgHeartRateBpm 30..240; nullable notes
+    // <=500 chars; nullable planId <=128 chars; exercises list <=8; timestamps.
+    // Each exercise has name string 1..80 and 1..20 sets; each set has
+    // setNo integer 1..20, reps integer 1..200, weightKg number 0..500.
+    // mealRecords/{id}: mealAt timestamp; items list 1..10 with name 1..80,
+    // portionText <=80 and bounded nutrition numbers; bounded nutrition totals;
+    // inputMethod enum manual/photo; confirmedAt and createdAt/updatedAt
+    // timestamps. Photos are never stored.
+    // weeklyReports/{YYYY-MM-DD}: weekStart/weekEnd timestamps; activityCount
+    // integer 0..100; totalMinutes integer 0..100000; nullable
+    // avgHeartRateBpm 30..240; summary <=600 chars; recommendation <=400;
+    // modelId <=80 chars; generatedAt timestamp. Reports cannot be updated.
+    // Document ownership is encoded by the path; no document stores a uid.
+    // These are prototype rules and require review before broad public launch.
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // UID is represented by the path and must never be client supplied.
+    function uidUnchanged(data, userId) {
+      return !('uid' in data) || data.uid == userId;
+    }
+
+    function uidNotModified(data) {
+      return !('uid' in data) && !('uid' in resource.data);
+    }
+
+    function validText(value, minLength, maxLength) {
+      return value is string && value.size() >= minLength && value.size() <= maxLength;
+    }
+
+    function validOptionalText(value, maxLength) {
+      return value == null || (value is string && value.size() <= maxLength);
+    }
+
+    function validOptionalNumber(value, minValue, maxValue) {
+      return value == null || (value is number && value >= minValue && value <= maxValue);
+    }
+
+    function validProfile(data) {
+      return data.keys().hasAll([
+          'displayName', 'email', 'photoURL', 'primaryGoal',
+          'weeklyTargetSessions', 'timeZone', 'setupComplete',
+          'aiConsentAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'displayName', 'email', 'photoURL', 'primaryGoal',
+          'weeklyTargetSessions', 'timeZone', 'setupComplete',
+          'aiConsentAt', 'createdAt', 'updatedAt'
+        ])
+        && validText(data.displayName, 1, 80)
+        && validText(data.email, 0, 254)
+        && validText(data.photoURL, 0, 2048)
+        && (data.photoURL == '' || data.photoURL.matches('^https://.*'))
+        && data.primaryGoal in ['habit', 'strength', 'endurance']
+        && data.weeklyTargetSessions is int
+        && data.weeklyTargetSessions >= 1 && data.weeklyTargetSessions <= 7
+        && validText(data.timeZone, 1, 80)
+        && data.setupComplete is bool
+        && (data.aiConsentAt == null || data.aiConsentAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validPlan(data) {
+      return data.keys().hasAll([
+          'title', 'activityType', 'scheduledAt', 'timeZone',
+          'plannedDurationMin', 'reminderEnabled', 'status',
+          'completedWorkoutId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'activityType', 'scheduledAt', 'timeZone',
+          'plannedDurationMin', 'reminderEnabled', 'status',
+          'completedWorkoutId', 'createdAt', 'updatedAt'
+        ])
+        && validText(data.title, 1, 80)
+        && data.activityType in ['strength', 'cardio']
+        && data.scheduledAt is timestamp
+        && validText(data.timeZone, 1, 80)
+        && validOptionalNumber(data.plannedDurationMin, 1, 300)
+        && data.reminderEnabled is bool
+        && data.status in ['planned', 'completed', 'skipped', 'cancelled']
+        && validOptionalText(data.completedWorkoutId, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validSet(item) {
+      return item is map
+        && item.keys().hasAll(['setNo', 'reps', 'weightKg'])
+        && item.keys().hasOnly(['setNo', 'reps', 'weightKg'])
+        && item.setNo is int && item.setNo >= 1 && item.setNo <= 20
+        && item.reps is int && item.reps >= 1 && item.reps <= 200
+        && item.weightKg is number && item.weightKg >= 0 && item.weightKg <= 500;
+    }
+
+    function validSetList(sets) {
+      return sets is list && sets.size() >= 1 && sets.size() <= 20
+        && (sets.size() <= 0 || validSet(sets[0])) && (sets.size() <= 1 || validSet(sets[1]))
+        && (sets.size() <= 2 || validSet(sets[2])) && (sets.size() <= 3 || validSet(sets[3]))
+        && (sets.size() <= 4 || validSet(sets[4])) && (sets.size() <= 5 || validSet(sets[5]))
+        && (sets.size() <= 6 || validSet(sets[6])) && (sets.size() <= 7 || validSet(sets[7]))
+        && (sets.size() <= 8 || validSet(sets[8])) && (sets.size() <= 9 || validSet(sets[9]))
+        && (sets.size() <= 10 || validSet(sets[10])) && (sets.size() <= 11 || validSet(sets[11]))
+        && (sets.size() <= 12 || validSet(sets[12])) && (sets.size() <= 13 || validSet(sets[13]))
+        && (sets.size() <= 14 || validSet(sets[14])) && (sets.size() <= 15 || validSet(sets[15]))
+        && (sets.size() <= 16 || validSet(sets[16])) && (sets.size() <= 17 || validSet(sets[17]))
+        && (sets.size() <= 18 || validSet(sets[18])) && (sets.size() <= 19 || validSet(sets[19]));
+    }
+
+    function validExercise(item) {
+      return item is map
+        && item.keys().hasAll(['name', 'sets'])
+        && item.keys().hasOnly(['name', 'sets'])
+        && validText(item.name, 1, 80)
+        && validSetList(item.sets);
+    }
+
+    function validExerciseList(data) {
+      return data.exercises is list
+        && data.exercises.size() <= 8
+        && ((data.activityType == 'strength' && data.exercises.size() >= 1)
+          || (data.activityType == 'cardio' && data.exercises.size() == 0))
+        && (data.exercises.size() <= 0 || validExercise(data.exercises[0])) &&
+      (data.exercises.size() <= 1 || validExercise(data.exercises[1])) &&
+      (data.exercises.size() <= 2 || validExercise(data.exercises[2])) &&
+      (data.exercises.size() <= 3 || validExercise(data.exercises[3])) &&
+      (data.exercises.size() <= 4 || validExercise(data.exercises[4])) &&
+      (data.exercises.size() <= 5 || validExercise(data.exercises[5])) &&
+      (data.exercises.size() <= 6 || validExercise(data.exercises[6])) &&
+      (data.exercises.size() <= 7 || validExercise(data.exercises[7]));
+    }
+
+    function validWorkout(data) {
+      return data.keys().hasAll([
+          'activityType', 'title', 'performedAt', 'durationMin',
+          'distanceKm', 'avgHeartRateBpm', 'notes', 'planId',
+          'exercises', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'activityType', 'title', 'performedAt', 'durationMin',
+          'distanceKm', 'avgHeartRateBpm', 'notes', 'planId',
+          'exercises', 'createdAt', 'updatedAt'
+        ])
+        && data.activityType in ['strength', 'cardio']
+        && validText(data.title, 1, 80)
+        && data.performedAt is timestamp
+        && data.durationMin is int && data.durationMin >= 1 && data.durationMin <= 1440
+        && validOptionalNumber(data.distanceKm, 0, 10000)
+        && validOptionalNumber(data.avgHeartRateBpm, 30, 240)
+        && validOptionalText(data.notes, 500)
+        && validOptionalText(data.planId, 128)
+        && validExerciseList(data)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validMealItem(item) {
+      return item is map
+        && item.keys().hasAll([
+          'name', 'portionText', 'caloriesKcal', 'proteinG', 'carbsG', 'fatG'
+        ])
+        && item.keys().hasOnly([
+          'name', 'portionText', 'caloriesKcal', 'proteinG', 'carbsG', 'fatG'
+        ])
+        && validText(item.name, 1, 80)
+        && validText(item.portionText, 0, 80)
+        && item.caloriesKcal is number && item.caloriesKcal >= 0 && item.caloriesKcal <= 10000
+        && item.proteinG is number && item.proteinG >= 0 && item.proteinG <= 1000
+        && item.carbsG is number && item.carbsG >= 0 && item.carbsG <= 2000
+        && item.fatG is number && item.fatG >= 0 && item.fatG <= 1000;
+    }
+
+    function validMealItems(data) {
+      return data.items is list && data.items.size() >= 1 && data.items.size() <= 10
+        && (data.items.size() <= 0 || validMealItem(data.items[0])) &&
+      (data.items.size() <= 1 || validMealItem(data.items[1])) &&
+      (data.items.size() <= 2 || validMealItem(data.items[2])) &&
+      (data.items.size() <= 3 || validMealItem(data.items[3])) &&
+      (data.items.size() <= 4 || validMealItem(data.items[4])) &&
+      (data.items.size() <= 5 || validMealItem(data.items[5])) &&
+      (data.items.size() <= 6 || validMealItem(data.items[6])) &&
+      (data.items.size() <= 7 || validMealItem(data.items[7])) &&
+      (data.items.size() <= 8 || validMealItem(data.items[8])) &&
+      (data.items.size() <= 9 || validMealItem(data.items[9]));
+    }
+
+    function validMeal(data) {
+      return data.keys().hasAll([
+          'mealAt', 'items', 'totals', 'inputMethod',
+          'confirmedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'mealAt', 'items', 'totals', 'inputMethod',
+          'confirmedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.mealAt is timestamp
+        && validMealItems(data)
+        && data.totals is map
+        && data.totals.keys().hasAll(['caloriesKcal', 'proteinG', 'carbsG', 'fatG'])
+        && data.totals.keys().hasOnly(['caloriesKcal', 'proteinG', 'carbsG', 'fatG'])
+        && data.totals.caloriesKcal is number && data.totals.caloriesKcal >= 0 && data.totals.caloriesKcal <= 100000
+        && data.totals.proteinG is number && data.totals.proteinG >= 0 && data.totals.proteinG <= 10000
+        && data.totals.carbsG is number && data.totals.carbsG >= 0 && data.totals.carbsG <= 20000
+        && data.totals.fatG is number && data.totals.fatG >= 0 && data.totals.fatG <= 10000
+        && data.inputMethod in ['manual', 'photo']
+        && data.confirmedAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validWeeklyReport(data) {
+      return data.keys().hasAll([
+          'weekStart', 'weekEnd', 'activityCount', 'totalMinutes',
+          'avgHeartRateBpm', 'summary', 'recommendation',
+          'modelId', 'generatedAt'
+        ])
+        && data.keys().hasOnly([
+          'weekStart', 'weekEnd', 'activityCount', 'totalMinutes',
+          'avgHeartRateBpm', 'summary', 'recommendation',
+          'modelId', 'generatedAt'
+        ])
+        && data.weekStart is timestamp
+        && data.weekEnd is timestamp
+        && data.activityCount is int && data.activityCount >= 0 && data.activityCount <= 100
+        && data.totalMinutes is int && data.totalMinutes >= 0 && data.totalMinutes <= 100000
+        && validOptionalNumber(data.avgHeartRateBpm, 30, 240)
+        && validText(data.summary, 1, 600)
+        && validText(data.recommendation, 1, 400)
+        && validText(data.modelId, 1, 80)
+        && data.generatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && uidUnchanged(request.resource.data, userId) && validProfile(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(userId) && uidNotModified(request.resource.data) && validProfile(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.photoURL == resource.data.photoURL;
+      allow delete: if isOwner(userId);
+
+      match /plans/{planId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && uidUnchanged(request.resource.data, userId) && validPlan(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner(userId) && uidNotModified(request.resource.data) && validPlan(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /workouts/{workoutId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && uidUnchanged(request.resource.data, userId) && validWorkout(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner(userId) && uidNotModified(request.resource.data) && validWorkout(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /mealRecords/{mealId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && uidUnchanged(request.resource.data, userId) && validMeal(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.confirmedAt == request.time;
+        allow update: if isOwner(userId) && uidNotModified(request.resource.data) && validMeal(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.confirmedAt == resource.data.confirmedAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /weeklyReports/{weekId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && uidUnchanged(request.resource.data, userId) && validWeeklyReport(request.resource.data)
+          && request.resource.data.generatedAt == request.time;
+        // Weekly reports are immutable after creation: one cached report per week.
+        allow update: if false;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

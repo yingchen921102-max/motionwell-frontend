@@ -1,215 +1,439 @@
-const STORAGE_KEY = "motionwell.prototype.v1";
-const AUTH_KEY = "motionwell.prototype.authenticated";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  writeBatch,
+} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { GoogleAuthProvider, deleteUser, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
+import { auth, db } from "./firebase-client.js";
 
-const localDate = (date) => {
+const nowIso = () => new Date().toISOString();
+const clone = (value) => structuredClone(value);
+const uid = () => globalThis.crypto?.randomUUID?.() ?? `mw-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+export const localDate = (date) => {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 };
 
-const atLocalTime = (date, hour, minute = 0) => {
+export const atLocalTime = (date, hour, minute = 0) => {
   const copy = new Date(date);
   copy.setHours(hour, minute, 0, 0);
   return copy.toISOString();
 };
 
-const shiftDay = (date, days) => {
-  const copy = new Date(date);
-  copy.setDate(copy.getDate() + days);
-  return copy;
-};
+function asTimestamp(value) {
+  if (value instanceof Timestamp) return value;
+  if (value?.toDate instanceof Function) return Timestamp.fromDate(value.toDate());
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new Error("日期格式無效，請重新選擇時間。");
+  return Timestamp.fromDate(date);
+}
 
-const uid = () => globalThis.crypto?.randomUUID?.() ?? `mw-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+function asIso(value) {
+  if (value == null) return null;
+  if (value instanceof Timestamp) return value.toDate().toISOString();
+  if (value?.toDate instanceof Function) return value.toDate().toISOString();
+  if (value instanceof Date) return value.toISOString();
+  return value;
+}
 
-function createInitialState(now = new Date()) {
-  const monday = new Date(now);
-  const weekday = (monday.getDay() + 6) % 7;
-  monday.setDate(monday.getDate() - weekday);
-  monday.setHours(0, 0, 0, 0);
-  const tuesday = shiftDay(monday, 1);
-  const wednesday = shiftDay(monday, 2);
-  const thursday = shiftDay(monday, 3);
-  const saturday = shiftDay(monday, 5);
-
-  const workout = (daysAgo, values) => ({
-    id: uid(),
-    performedAt: atLocalTime(shiftDay(now, -daysAgo), 18, 15),
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    ...values,
+function toCache(docSnapshot) {
+  const raw = docSnapshot.data();
+  const result = { ...raw, id: docSnapshot.id };
+  ["scheduledAt", "performedAt", "mealAt", "weekStart", "weekEnd", "confirmedAt", "createdAt", "updatedAt", "generatedAt", "aiConsentAt"].forEach((key) => {
+    if (key in result) result[key] = asIso(result[key]);
   });
+  return result;
+}
 
+function emptyState(user = null) {
   return {
     profile: {
-      displayName: "Alex Chen",
-      email: "alex.chen@example.com",
-      photoURL: "",
+      displayName: user?.displayName || "使用者",
+      email: user?.email || "",
+      photoURL: user?.photoURL || "",
       primaryGoal: "habit",
       weeklyTargetSessions: 4,
-      timeZone: "Asia/Taipei",
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Taipei",
       setupComplete: false,
       aiConsentAt: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: null,
+      updatedAt: null,
     },
-    plans: [
-      { id: uid(), title: "下肢力量訓練", activityType: "strength", scheduledAt: atLocalTime(tuesday, 18, 30), timeZone: "Asia/Taipei", plannedDurationMin: 45, reminderEnabled: true, status: "completed", completedWorkoutId: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: uid(), title: "輕鬆慢跑", activityType: "cardio", scheduledAt: atLocalTime(thursday, 7, 30), timeZone: "Asia/Taipei", plannedDurationMin: 35, reminderEnabled: true, status: "completed", completedWorkoutId: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: uid(), title: "上肢與核心", activityType: "strength", scheduledAt: atLocalTime(now, 18, 30), timeZone: "Asia/Taipei", plannedDurationMin: 50, reminderEnabled: true, status: "planned", completedWorkoutId: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: uid(), title: "週末恢復跑", activityType: "cardio", scheduledAt: atLocalTime(saturday, 9, 0), timeZone: "Asia/Taipei", plannedDurationMin: 30, reminderEnabled: false, status: "planned", completedWorkoutId: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-    ],
-    workouts: [
-      workout(4, { activityType: "strength", title: "全身肌力", durationMin: 42, avgHeartRateBpm: 128, notes: "狀態不錯，動作保持穩定。", exercises: [
-        { name: "深蹲", sets: [{ setNo: 1, reps: 10, weightKg: 35 }, { setNo: 2, reps: 10, weightKg: 35 }, { setNo: 3, reps: 8, weightKg: 40 }] },
-        { name: "啞鈴臥推", sets: [{ setNo: 1, reps: 10, weightKg: 12 }, { setNo: 2, reps: 10, weightKg: 12 }] },
-      ] }),
-      workout(2, { activityType: "cardio", title: "晨間慢跑", durationMin: 35, distanceKm: 4.2, avgHeartRateBpm: 146, notes: "輕鬆完成。", exercises: [] }),
-      workout(1, { activityType: "strength", title: "下肢力量訓練", durationMin: 46, avgHeartRateBpm: 132, exercises: [
-        { name: "腿推", sets: [{ setNo: 1, reps: 12, weightKg: 70 }, { setNo: 2, reps: 10, weightKg: 80 }] },
-        { name: "羅馬尼亞硬舉", sets: [{ setNo: 1, reps: 10, weightKg: 35 }, { setNo: 2, reps: 10, weightKg: 35 }] },
-      ] }),
-    ],
-    meals: [
-      { id: uid(), mealAt: atLocalTime(wednesday, 12, 20), items: [{ name: "烤雞胸藜麥沙拉", portionText: "約 1 份", caloriesKcal: 485, proteinG: 36, carbsG: 48, fatG: 15 }], totals: { caloriesKcal: 485, proteinG: 36, carbsG: 48, fatG: 15 }, inputMethod: "manual", confirmedAt: atLocalTime(wednesday, 12, 23), createdAt: atLocalTime(wednesday, 12, 23), updatedAt: atLocalTime(wednesday, 12, 23) },
-    ],
+    plans: [],
+    workouts: [],
+    meals: [],
     weeklyReports: {},
     reminderDismissed: [],
   };
 }
 
-function createEmptyState() {
-  const now = new Date().toISOString();
+let activeUser = null;
+let state = emptyState();
+
+function userRef(uidValue = activeUser?.uid) {
+  if (!uidValue) throw new Error("登入狀態已失效，請重新登入。");
+  return doc(db, "users", uidValue);
+}
+
+function subcollection(name) {
+  if (!activeUser?.uid) throw new Error("登入狀態已失效，請重新登入。");
+  return collection(db, "users", activeUser.uid, name);
+}
+
+async function readRows(name) {
+  const result = await getDocs(subcollection(name));
+  return result.docs.map(toCache);
+}
+
+async function loadUser(user) {
+  activeUser = user;
+  const ref = userRef(user.uid);
+  const profileSnapshot = await getDoc(ref);
+  if (!profileSnapshot.exists()) {
+    const profile = {
+      displayName: user.displayName || "使用者",
+      email: user.email || "",
+      photoURL: user.photoURL || "",
+      primaryGoal: "habit",
+      weeklyTargetSessions: 4,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Taipei",
+      aiConsentAt: null,
+      setupComplete: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(ref, profile);
+    state = emptyState(user);
+    state.profile = { ...state.profile, ...profile, createdAt: nowIso(), updatedAt: nowIso() };
+    return state;
+  }
+
+  const [plans, workouts, meals, reports] = await Promise.all([
+    readRows("plans"),
+    readRows("workouts"),
+    readRows("mealRecords"),
+    readRows("weeklyReports"),
+  ]);
+  const profile = toCache(profileSnapshot);
+  delete profile.id;
+  state = {
+    profile: { ...emptyState(user).profile, ...profile, setupComplete: profile.setupComplete !== false },
+    plans: plans.sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)),
+    workouts: workouts.sort((a, b) => new Date(b.performedAt) - new Date(a.performedAt)),
+    meals: meals.sort((a, b) => new Date(b.mealAt) - new Date(a.mealAt)),
+    weeklyReports: Object.fromEntries(reports.map((report) => [report.id, report])),
+    reminderDismissed: [],
+  };
+  return state;
+}
+
+function requireSignedIn() {
+  if (!activeUser || auth.currentUser?.uid !== activeUser.uid) throw new Error("登入狀態已失效，請重新登入。");
+  return activeUser.uid;
+}
+
+function touchArray(items, next) {
+  const index = items.findIndex((item) => item.id === next.id);
+  if (index < 0) return [...items, next];
+  const output = [...items];
+  output[index] = next;
+  return output;
+}
+
+function normalizePlan(input, existing) {
   return {
-    profile: { displayName: "示範使用者", email: "demo@example.com", photoURL: "", primaryGoal: "habit", weeklyTargetSessions: 4, timeZone: "Asia/Taipei", setupComplete: false, aiConsentAt: null, createdAt: now, updatedAt: now },
-    plans: [], workouts: [], meals: [], weeklyReports: {}, reminderDismissed: [],
+    title: String(input.title || "").trim(),
+    activityType: input.activityType,
+    scheduledAt: asTimestamp(input.scheduledAt),
+    timeZone: input.timeZone || state.profile.timeZone || "Asia/Taipei",
+    plannedDurationMin: input.plannedDurationMin == null || input.plannedDurationMin === "" ? null : Number(input.plannedDurationMin),
+    reminderEnabled: Boolean(input.reminderEnabled),
+    status: input.status || "planned",
+    completedWorkoutId: input.completedWorkoutId || null,
+    createdAt: existing?.createdAt ? asTimestamp(existing.createdAt) : serverTimestamp(),
+    updatedAt: serverTimestamp(),
   };
 }
 
-function readState() {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return createInitialState();
-    const parsed = JSON.parse(stored);
-    const defaults = createInitialState();
-    return {
-      ...defaults,
-      ...parsed,
-      profile: { ...defaults.profile, ...(parsed.profile ?? {}) },
-      plans: Array.isArray(parsed.plans) ? parsed.plans : defaults.plans,
-      workouts: Array.isArray(parsed.workouts) ? parsed.workouts : defaults.workouts,
-      meals: Array.isArray(parsed.meals) ? parsed.meals : defaults.meals,
-      weeklyReports: parsed.weeklyReports && typeof parsed.weeklyReports === "object" ? parsed.weeklyReports : {},
-      reminderDismissed: Array.isArray(parsed.reminderDismissed) ? parsed.reminderDismissed : [],
-    };
-  } catch (error) {
-    console.warn("Prototype data could not be read. Starting with demo data.", error);
-    return createInitialState();
-  }
-}
-
-let state = readState();
-
-function persist() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  return getState();
-}
-
-function getState() {
-  return structuredClone(state);
+function normalizeWorkout(input, existing) {
+  return {
+    activityType: input.activityType,
+    title: String(input.title || "").trim(),
+    performedAt: asTimestamp(input.performedAt),
+    durationMin: Number(input.durationMin),
+    distanceKm: input.distanceKm == null || input.distanceKm === "" ? null : Number(input.distanceKm),
+    avgHeartRateBpm: input.avgHeartRateBpm == null || input.avgHeartRateBpm === "" ? null : Number(input.avgHeartRateBpm),
+    notes: input.notes ? String(input.notes).slice(0, 500) : null,
+    planId: input.planId || null,
+    exercises: Array.isArray(input.exercises) ? input.exercises.map((exercise) => ({
+      name: String(exercise.name || "").trim(),
+      sets: (exercise.sets || []).map((set, index) => ({
+        setNo: Number(set.setNo || index + 1),
+        reps: Number(set.reps),
+        weightKg: Number(set.weightKg),
+      })),
+    })) : [],
+    createdAt: existing?.createdAt ? asTimestamp(existing.createdAt) : serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
 }
 
 export const repository = {
-  getState,
+  getState() {
+    return clone(state);
+  },
+
   isAuthenticated() {
-    return sessionStorage.getItem(AUTH_KEY) === "true";
+    return Boolean(activeUser && auth.currentUser?.uid === activeUser.uid);
   },
-  signIn() {
-    sessionStorage.setItem(AUTH_KEY, "true");
-    return getState();
+
+  observeAuth(callback) {
+    return onAuthStateChanged(auth, async (user) => {
+      try {
+        if (user) {
+          await loadUser(user);
+          callback({ user, state: this.getState(), error: null });
+        } else {
+          activeUser = null;
+          state = emptyState();
+          callback({ user: null, state: this.getState(), error: null });
+        }
+      } catch (error) {
+        activeUser = user || null;
+        state = emptyState(user);
+        callback({ user: user || null, state: this.getState(), error });
+      }
+    });
   },
-  signOut() {
-    sessionStorage.removeItem(AUTH_KEY);
+
+  async signIn() {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    return signInWithPopup(auth, provider);
   },
-  completeSetup({ primaryGoal, weeklyTargetSessions }) {
-    state.profile = { ...state.profile, primaryGoal, weeklyTargetSessions: Number(weeklyTargetSessions), setupComplete: true, updatedAt: new Date().toISOString() };
-    return persist();
+
+  async reauthenticate() {
+    const user = auth.currentUser;
+    if (!user || user.uid !== activeUser?.uid) throw new Error("登入狀態已失效，請重新登入後再試。");
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    await reauthenticateWithPopup(user, provider);
   },
-  updateProfile(changes) {
-    state.profile = { ...state.profile, ...changes, updatedAt: new Date().toISOString() };
-    return persist();
+
+  async signOut() {
+    await signOut(auth);
+    activeUser = null;
+    state = emptyState();
   },
-  savePlan(input) {
-    const now = new Date().toISOString();
-    const existingIndex = state.plans.findIndex((plan) => plan.id === input.id);
-    const item = { ...input, id: input.id || uid(), createdAt: existingIndex >= 0 ? state.plans[existingIndex].createdAt : now, updatedAt: now };
-    if (existingIndex >= 0) state.plans.splice(existingIndex, 1, item);
-    else state.plans.push(item);
-    persist();
-    return item;
+
+  async completeSetup({ primaryGoal, weeklyTargetSessions }) {
+    return this.updateProfile({
+      primaryGoal,
+      weeklyTargetSessions: Number(weeklyTargetSessions),
+      setupComplete: true,
+    });
   },
-  deletePlan(id) {
-    state.plans = state.plans.filter((plan) => plan.id !== id);
-    state.workouts = state.workouts.map((workout) => workout.planId === id ? { ...workout, planId: null } : workout);
-    return persist();
+
+  async updateProfile(changes) {
+    requireSignedIn();
+    const allowed = {};
+    for (const key of ["displayName", "primaryGoal", "weeklyTargetSessions", "timeZone", "setupComplete"]) {
+      if (key in changes) allowed[key] = changes[key];
+    }
+    if ("aiConsentAt" in changes) {
+      allowed.aiConsentAt = changes.aiConsentAt ? asTimestamp(changes.aiConsentAt) : null;
+    }
+    allowed.updatedAt = serverTimestamp();
+    await setDoc(userRef(), allowed, { merge: true });
+    state.profile = { ...state.profile, ...changes, updatedAt: nowIso() };
+    return this.getState().profile;
   },
-  saveWorkout(input) {
-    const now = new Date().toISOString();
-    const existingIndex = state.workouts.findIndex((workout) => workout.id === input.id);
-    const item = { ...input, id: input.id || uid(), createdAt: existingIndex >= 0 ? state.workouts[existingIndex].createdAt : now, updatedAt: now };
-    if (existingIndex >= 0) state.workouts.splice(existingIndex, 1, item);
-    else state.workouts.push(item);
-    if (item.planId) {
-      const plan = state.plans.find((entry) => entry.id === item.planId);
-      if (plan) {
-        plan.status = "completed";
-        plan.completedWorkoutId = item.id;
-        plan.updatedAt = now;
+
+  async savePlan(input) {
+    const owner = requireSignedIn();
+    const existing = input.id ? state.plans.find((item) => item.id === input.id) : null;
+    const id = input.id || uid();
+    const data = normalizePlan(input, existing);
+    await setDoc(doc(db, "users", owner, "plans", id), data, { merge: true });
+    const saved = { ...input, ...data, id, scheduledAt: asIso(data.scheduledAt), createdAt: existing?.createdAt || nowIso(), updatedAt: nowIso() };
+    state.plans = touchArray(state.plans, saved);
+    return clone(saved);
+  },
+
+  async deletePlan(id) {
+    const owner = requireSignedIn();
+    const plan = state.plans.find((item) => item.id === id);
+    const linkedWorkout = state.workouts.find((item) => item.planId === id);
+    const batch = writeBatch(db);
+    if (linkedWorkout) {
+      batch.update(doc(db, "users", owner, "workouts", linkedWorkout.id), { planId: null, updatedAt: serverTimestamp() });
+    }
+    batch.delete(doc(db, "users", owner, "plans", id));
+    await batch.commit();
+    state.plans = state.plans.filter((item) => item.id !== id);
+    if (linkedWorkout) state.workouts = state.workouts.map((item) => item.id === linkedWorkout.id ? { ...item, planId: null, updatedAt: nowIso() } : item);
+    return plan || null;
+  },
+
+  async saveWorkout(input) {
+    const owner = requireSignedIn();
+    const existing = input.id ? state.workouts.find((item) => item.id === input.id) : null;
+    const id = input.id || uid();
+    const data = normalizeWorkout(input, existing);
+    const batch = writeBatch(db);
+    batch.set(doc(db, "users", owner, "workouts", id), data, { merge: true });
+    if (existing?.planId && existing.planId !== data.planId) {
+      const previousPlan = state.plans.find((item) => item.id === existing.planId);
+      if (previousPlan?.completedWorkoutId === id) {
+        batch.update(doc(db, "users", owner, "plans", existing.planId), {
+          status: "planned", completedWorkoutId: null, updatedAt: serverTimestamp(),
+        });
       }
     }
-    persist();
-    return item;
+    if (data.planId) {
+      batch.update(doc(db, "users", owner, "plans", data.planId), {
+        status: "completed", completedWorkoutId: id, updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    const saved = { ...input, ...data, id, performedAt: asIso(data.performedAt), createdAt: existing?.createdAt || nowIso(), updatedAt: nowIso() };
+    state.workouts = touchArray(state.workouts, saved);
+    if (existing?.planId && existing.planId !== data.planId) {
+      state.plans = state.plans.map((plan) => plan.id === existing.planId && plan.completedWorkoutId === id ? { ...plan, status: "planned", completedWorkoutId: null, updatedAt: nowIso() } : plan);
+    }
+    if (data.planId) state.plans = state.plans.map((plan) => plan.id === data.planId ? { ...plan, status: "completed", completedWorkoutId: id, updatedAt: nowIso() } : plan);
+    return clone(saved);
   },
-  deleteWorkout(id) {
-    state.workouts = state.workouts.filter((workout) => workout.id !== id);
-    state.plans = state.plans.map((plan) => plan.completedWorkoutId === id ? { ...plan, status: "planned", completedWorkoutId: null, updatedAt: new Date().toISOString() } : plan);
-    return persist();
+
+  async deleteWorkout(id) {
+    const owner = requireSignedIn();
+    const workout = state.workouts.find((item) => item.id === id);
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "users", owner, "workouts", id));
+    if (workout?.planId) {
+      batch.update(doc(db, "users", owner, "plans", workout.planId), {
+        status: "planned", completedWorkoutId: null, updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    state.workouts = state.workouts.filter((item) => item.id !== id);
+    if (workout?.planId) state.plans = state.plans.map((plan) => plan.id === workout.planId ? { ...plan, status: "planned", completedWorkoutId: null, updatedAt: nowIso() } : plan);
+    return workout || null;
   },
-  saveMeal(input) {
-    const now = new Date().toISOString();
-    const existingIndex = state.meals.findIndex((meal) => meal.id === input.id);
-    const { image, imageData, photoUrl, ...safeInput } = input;
-    const item = { ...safeInput, id: input.id || uid(), confirmedAt: now, createdAt: existingIndex >= 0 ? state.meals[existingIndex].createdAt : now, updatedAt: now };
-    if (existingIndex >= 0) state.meals.splice(existingIndex, 1, item);
-    else state.meals.push(item);
-    persist();
-    return item;
+
+  async saveMeal(input) {
+    const owner = requireSignedIn();
+    const existing = input.id ? state.meals.find((item) => item.id === input.id) : null;
+    const id = input.id || uid();
+    const data = {
+      mealAt: asTimestamp(input.mealAt),
+      items: (input.items || []).map((item) => ({
+        name: String(item.name || "").trim(),
+        portionText: String(item.portionText || "").trim(),
+        caloriesKcal: Number(item.caloriesKcal),
+        proteinG: Number(item.proteinG),
+        carbsG: Number(item.carbsG),
+        fatG: Number(item.fatG),
+      })),
+      totals: {
+        caloriesKcal: Number(input.totals?.caloriesKcal || 0),
+        proteinG: Number(input.totals?.proteinG || 0),
+        carbsG: Number(input.totals?.carbsG || 0),
+        fatG: Number(input.totals?.fatG || 0),
+      },
+      inputMethod: input.inputMethod === "photo" ? "photo" : "manual",
+      confirmedAt: serverTimestamp(),
+      createdAt: existing?.createdAt ? asTimestamp(existing.createdAt) : serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, "users", owner, "mealRecords", id), data, { merge: true });
+    const saved = { ...data, id, mealAt: asIso(data.mealAt), confirmedAt: nowIso(), createdAt: existing?.createdAt || nowIso(), updatedAt: nowIso() };
+    state.meals = touchArray(state.meals, saved);
+    return clone(saved);
   },
-  deleteMeal(id) {
-    state.meals = state.meals.filter((meal) => meal.id !== id);
-    return persist();
+
+  async deleteMeal(id) {
+    const owner = requireSignedIn();
+    await deleteDoc(doc(db, "users", owner, "mealRecords", id));
+    state.meals = state.meals.filter((item) => item.id !== id);
   },
-  saveWeeklyReport(weekKey, report) {
-    state.weeklyReports[weekKey] = { ...report, weekKey, generatedAt: new Date().toISOString() };
-    return persist();
+
+  async saveWeeklyReport(weekKey, report) {
+    const owner = requireSignedIn();
+    const id = String(weekKey);
+    const reportRef = doc(db, "users", owner, "weeklyReports", id);
+    const data = {
+      weekStart: asTimestamp(report.weekStart),
+      weekEnd: asTimestamp(report.weekEnd),
+      activityCount: Number(report.activityCount || 0),
+      totalMinutes: Number(report.totalMinutes || 0),
+      avgHeartRateBpm: report.avgHeartRateBpm == null ? null : Number(report.avgHeartRateBpm),
+      summary: String(report.summary || "").slice(0, 600),
+      recommendation: String(report.recommendation || "").slice(0, 400),
+      modelId: String(report.modelId || "unknown").slice(0, 80),
+      generatedAt: serverTimestamp(),
+    };
+    const result = await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(reportRef);
+      if (snapshot.exists()) return { created: false, report: toCache(snapshot) };
+      transaction.set(reportRef, data);
+      return { created: true, report: null };
+    });
+    const saved = result.report || toCache(await getDoc(reportRef));
+    saved.weekKey = id;
+    state.weeklyReports[id] = saved;
+    return { created: result.created, report: clone(saved) };
   },
+
+  async getWeeklyReport(weekKey) {
+    const owner = requireSignedIn();
+    const id = String(weekKey);
+    const snapshot = await getDoc(doc(db, "users", owner, "weeklyReports", id));
+    if (!snapshot.exists()) return null;
+    const report = { ...toCache(snapshot), weekKey: id };
+    state.weeklyReports[id] = report;
+    return clone(report);
+  },
+
   markReminderDismissed(planId) {
     if (!state.reminderDismissed.includes(planId)) state.reminderDismissed.push(planId);
-    return persist();
   },
+
   exportData() {
-    const data = getState();
-    return JSON.stringify(data, null, 2);
+    return JSON.stringify(this.getState(), null, 2);
   },
-  deleteAllData() {
-    state = createEmptyState();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    sessionStorage.removeItem(AUTH_KEY);
+
+  async deleteAllData() {
+    const owner = requireSignedIn();
+    for (const collectionName of ["plans", "workouts", "mealRecords", "weeklyReports"]) {
+      const snapshots = await getDocs(collection(db, "users", owner, collectionName));
+      for (let offset = 0; offset < snapshots.docs.length; offset += 450) {
+        const batch = writeBatch(db);
+        snapshots.docs.slice(offset, offset + 450).forEach((snapshot) => batch.delete(snapshot.ref));
+        await batch.commit();
+      }
+    }
+    await deleteDoc(userRef(owner));
+    const user = auth.currentUser;
+    if (!user || user.uid !== owner) throw new Error("無法確認目前登入帳戶；個人資料已刪除，請重新登入確認帳戶狀態。");
+    await deleteUser(user);
+    activeUser = null;
+    state = emptyState();
   },
-  clearLocalState() {
-    localStorage.removeItem(STORAGE_KEY);
-    sessionStorage.removeItem(AUTH_KEY);
+
+  async clearLocalState() {
+    activeUser = null;
+    state = emptyState();
   },
 };
-
-export { localDate, atLocalTime, uid };

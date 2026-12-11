@@ -170,6 +170,10 @@ h1 { margin-bottom: 6px; color: var(--ink); font-size: clamp(25px, 2.2vw, 34px);
 .week-label { min-width: 164px; color: var(--ink-2); font-size: 12px; font-weight: 700; text-align: center; }
 .weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
 .weekday { padding: 13px 10px; color: var(--muted); background: #f8faf8; border: 1px solid #edf1ed; border-radius: 13px; text-align: center; }
+.weekday.date-select { width: 100%; font-family: inherit; cursor: pointer; transition: border-color .16s, background .16s, transform .16s; }
+.weekday.date-select .weekday-name, .weekday.date-select .weekday-date, .weekday.date-select .weekday-count { display: block; }
+.weekday.date-select:hover { background: #f0f6ef; border-color: #cfe0ce; transform: translateY(-1px); }
+.weekday.date-select:focus-visible { outline: 3px solid rgba(89,139,99,.35); outline-offset: 2px; }
 .weekday.today { color: var(--green-900); background: #edf6ec; border-color: #dcebdd; }
 .weekday-name { font-size: 10px; font-weight: 700; }
 .weekday-date { margin-top: 3px; font-size: 15px; font-weight: 800; }
@@ -285,9 +289,18 @@ h1 { margin-bottom: 6px; color: var(--ink); font-size: clamp(25px, 2.2vw, 34px);
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px 20px; border-top: 1px solid #edf1ed; }
 .modal-close { width: 32px; height: 32px; flex: none; }
 .exercise-list { display: grid; gap: 8px; }
-.exercise-row { display: grid; grid-template-columns: minmax(100px,1.3fr) repeat(3,minmax(58px,.7fr)) 34px; gap: 7px; align-items: center; }
-.exercise-row .input { min-height: 37px; padding: 7px 9px; font-size: 11px; }
-.exercise-head { display: grid; grid-template-columns: minmax(100px,1.3fr) repeat(3,minmax(58px,.7fr)) 34px; gap: 7px; padding: 0 2px; color: #87948c; font-size: 9px; }
+.exercise-row { display: grid; gap: 9px; padding: 11px; background: #fbfcfa; border: 1px solid #e9eee9; border-radius: 13px; }
+.exercise-main { display: grid; grid-template-columns: minmax(0,1fr) 34px; gap: 8px; align-items: center; }
+.exercise-main .input { min-height: 38px; padding: 8px 10px; font-size: 12px; }
+.exercise-set-list { display: grid; gap: 7px; }
+.set-row { display: grid; grid-template-columns: 48px minmax(0,1fr) minmax(0,1fr) 32px; gap: 8px; align-items: end; }
+.set-label { align-self: center; color: #718078; font-size: 10px; font-weight: 700; }
+.set-row label { display: grid; gap: 4px; color: #718078; font-size: 9px; }
+.set-row .input { min-height: 35px; padding: 6px 8px; font-size: 11px; }
+.set-remove { width: 30px; height: 32px; }
+.set-remove svg { width: 14px; height: 14px; }
+.exercise-add-set { justify-self: start; }
+.exercise-head { display: grid; grid-template-columns: minmax(100px,1fr) minmax(0,1.5fr) 34px; gap: 7px; padding: 0 2px; color: #87948c; font-size: 9px; }
 .meal-edit-layout { display: grid; grid-template-columns: minmax(145px,.8fr) minmax(0,1.2fr); gap: 17px; }
 .meal-edit-preview { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: #f1f4f1; border-radius: 14px; }
 .meal-edit-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
@@ -427,8 +440,10 @@ h1 { margin-bottom: 6px; color: var(--ink); font-size: clamp(25px, 2.2vw, 34px);
   .modal-foot { padding: 13px 18px max(18px,env(safe-area-inset-bottom)); }
   .meal-edit-layout { grid-template-columns: 1fr; }
   .meal-edit-preview { max-height: 180px; aspect-ratio: 16/7; }
-  .exercise-row, .exercise-head { grid-template-columns: minmax(80px,1.25fr) repeat(3,minmax(45px,.7fr)) 30px; gap: 5px; }
-  .exercise-row .input { padding: 7px 6px; font-size: 10px; }
+  .exercise-row { padding: 9px; }
+  .set-row { grid-template-columns: 38px minmax(0,1fr) minmax(0,1fr) 28px; gap: 5px; }
+  .set-row .input { padding: 6px; font-size: 10px; }
+  .exercise-head { grid-template-columns: minmax(80px,1fr) minmax(0,1.5fr) 30px; gap: 5px; }
   .login-page { grid-template-columns: 1fr; }
   .login-art { display: none; }
   .login-panel { min-height: 100vh; padding: 20px; background: radial-gradient(circle at 50% 0%,#eaf4e8,transparent 38%),#f8faf7; }
