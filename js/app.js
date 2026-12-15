@@ -1,5 +1,5 @@
-import { repository, localDate, atLocalTime } from "./repository.js";
-import { firebaseAI, FirebaseAIError } from "./firebase-ai.js";
+import { repository, localDate, atLocalTime } from "./repository.js?v=20261215-2";
+import { firebaseAI, FirebaseAIError } from "./firebase-ai.js?v=20261215-2";
 import {
   ACTIVITY_LABELS, GOALS, STATUS_LABELS, WEEKDAY_NAMES, compareWeeks, formatDate, formatLongDate,
   formatNumber, formatTime, formatWeekRange, getGreeting, getTodayPlans, getWeekView, localDateKey,

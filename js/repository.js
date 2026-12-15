@@ -12,7 +12,7 @@ import {
   writeBatch,
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { GoogleAuthProvider, deleteUser, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { auth, db } from "./firebase-client.js";
+import { auth, db } from "./firebase-client.js?v=20261215-2";
 
 const nowIso = () => new Date().toISOString();
 const clone = (value) => structuredClone(value);
@@ -347,25 +347,14 @@ export const repository = {
           sets: exercise.sets.map((set, setIndex) => ({ setNo: setIndex + 1, ...set })),
         })),
       };
-      return { id, input, data: normalizeWorkout(input, null) };
+      return { id, input };
     });
     const knownIds = new Set(state.workouts.map((workout) => workout.id));
     const missing = planned.filter((item) => !knownIds.has(item.id));
     if (!missing.length) return { added: 0, weekStart: localDate(weekStart) };
 
-    const batch = writeBatch(db);
-    missing.forEach(({ id, data }) => batch.set(doc(db, "users", owner, "workouts", id), data));
-    await batch.commit();
-    const saved = missing.map(({ id, input, data }) => ({
-      ...input,
-      ...data,
-      id,
-      performedAt: asIso(data.performedAt),
-      createdAt: nowIso(),
-      updatedAt: nowIso(),
-    }));
-    state.workouts = [...state.workouts, ...saved].sort((a, b) => new Date(b.performedAt) - new Date(a.performedAt));
-    return { added: saved.length, weekStart: localDate(weekStart) };
+    for (const item of missing) await this.saveWorkout(item.input);
+    return { added: missing.length, weekStart: localDate(weekStart) };
   },
 
   async deleteWorkout(id) {
