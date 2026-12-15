@@ -1,10 +1,11 @@
-import { repository, localDate, atLocalTime } from "./repository.js?v=20261215-5";
-import { firebaseAI, FirebaseAIError } from "./firebase-ai.js?v=20261215-5";
+import { repository, localDate, atLocalTime } from "./repository.js?v=20261215-6";
+import { firebaseAI, FirebaseAIError } from "./firebase-ai.js?v=20261215-6";
+import { analyzeData, buildWeeklyAIContext, formatPeriod } from "./analytics.js?v=20261215-6";
 import {
   ACTIVITY_LABELS, GOALS, STATUS_LABELS, WEEKDAY_NAMES, compareWeeks, formatDate, formatLongDate,
   formatNumber, formatTime, formatWeekRange, getGreeting, getTodayPlans, getWeekView, localDateKey,
   mealTotals, plansForWeek, startOfWeek, summarizeWeek, totalWorkoutSets, workoutsForWeek,
-} from "./logic.js?v=20261215-5";
+} from "./logic.js?v=20261215-6";
 
 const root = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
@@ -16,6 +17,8 @@ function pageFromHash() {
 let currentPage = pageFromHash();
 let plansWeekOffset = 0;
 let reportWeekOffset = 0;
+let reportPeriod = "week";
+let reportPeriodOffset = 0;
 let recordFilter = "all";
 let recordQuery = "";
 let modalState = null;
@@ -231,26 +234,57 @@ function renderMeals(state) {
 
 function renderReports(state) {
   const week = getWeekView(reportWeekOffset);
-  const stats = summarizeWeek(state, week);
   const report = state.weeklyReports[week.key];
+  const analytics = analyzeData(state, reportPeriod, reportPeriodOffset);
+  const target = Number(state.profile.weeklyTargetSessions || 4);
   const demoDataMode = new URLSearchParams(window.location.search).get("demoData") === "1";
   const demoWeekStart = new Date(week.start);
   if (reportWeekOffset === 0) demoWeekStart.setDate(demoWeekStart.getDate() - 7);
   const demoPrefix = `mw-demo-${localDateKey(demoWeekStart)}-`;
   const demoDataCount = state.workouts.filter((workout) => workout.id.startsWith(demoPrefix)).length;
-  const reportAction = demoDataMode && reportWeekOffset >= -1
-    ? demoDataCount >= 5
-      ? `<span class="tag blue">已載入 ${demoDataCount} 筆測試紀錄</span>`
-      : button(demoDataCount ? `補齊測試紀錄（目前 ${demoDataCount} 筆）` : "載入 5 筆測試紀錄", "seed-demo-workouts", { className: "btn-primary", icon: "activity" })
-    : report ? `<span class="tag blue">已保存回顧</span>` : "";
-  const target = Number(state.profile.weeklyTargetSessions || 4);
-  const bars = stats.days.map((day, index) => {
-    const max = Math.max(45, ...stats.days.map((entry) => entry.minutes));
-    const height = day.minutes ? Math.max(9, Math.round((day.minutes / max) * 100)) : 4;
-    return `<div class="report-bar-col"><div class="report-bar-track"><div class="report-bar" style="height:${height}px" title="${day.minutes} 分鐘"></div></div><span>${WEEKDAY_NAMES[index].replace("週", "")}</span></div>`;
+  const periodLabel = formatPeriod(analytics.bounds);
+  const periodAction = demoDataMode && reportWeekOffset >= -1
+    ? demoDataCount >= 5 ? `<span class="tag blue">已載入 ${demoDataCount} 筆測試紀錄</span>` : button(demoDataCount ? `補齊測試紀錄（目前 ${demoDataCount} 筆）` : "載入 5 筆測試紀錄", "seed-demo-workouts", { className: "btn-primary", icon: "activity" })
+    : "";
+  const macroRows = [
+    ["蛋白質", analytics.nutrition.proteinG, "g", analytics.macroShares?.protein, "macro-protein"],
+    ["碳水", analytics.nutrition.carbsG, "g", analytics.macroShares?.carbs, "macro-carbs"],
+    ["脂肪", analytics.nutrition.fatG, "g", analytics.macroShares?.fat, "macro-fat"],
+  ].map(([label, value, unit, share, tone]) => `<div class="analysis-macro-row"><div><strong>${label}</strong><span>${Math.round(value)} ${unit}</span></div><div class="analysis-track"><span class="${tone}" style="width:${share ?? 0}%"></span></div><small>${share == null ? "—" : `${share}% 熱量占比`}</small></div>`).join("");
+  const timingLabels = { breakfast: "早餐 05–11", lunch: "午餐 11–15", dinner: "晚餐 17–22", snack: "其他時段" };
+  const timingMax = Math.max(1, ...Object.values(analytics.mealTiming));
+  const timingRows = Object.entries(analytics.mealTiming).map(([key, count]) => `<div class="analysis-timing-row"><span>${timingLabels[key]}</span><div class="analysis-track"><span style="width:${Math.round(count / timingMax * 100)}%"></span></div><strong>${count}</strong></div>`).join("");
+  const muscleEntries = Object.entries(analytics.volumeByMuscle).sort((a, b) => b[1] - a[1]);
+  const muscleMax = Math.max(1, ...muscleEntries.map(([, value]) => value));
+  const muscleRows = muscleEntries.length ? muscleEntries.map(([name, value]) => `<div class="analysis-timing-row"><span>${esc(name)}</span><div class="analysis-track"><span class="macro-protein" style="width:${Math.round(value / muscleMax * 100)}%"></span></div><strong>${Math.round(value).toLocaleString()} kg·次</strong></div>`).join("") : `<div class="analysis-empty">這段期間尚無可計算的重量 × 次數紀錄。</div>`;
+  const workoutMax = Math.max(1, ...analytics.buckets.map((item) => item.minutes));
+  const trendBars = analytics.buckets.map((item) => {
+    const height = item.minutes ? Math.max(6, Math.round(item.minutes / workoutMax * 100)) : 3;
+    return `<div class="analysis-chart-col"><strong>${item.minutes || ""}</strong><div class="analysis-chart-track"><span style="height:${height}%" title="${item.minutes} 分鐘"></span></div><small>${item.label}</small></div>`;
   }).join("");
-  const generated = aiBusy ? `<div class="grid grid-2" style="margin-top:18px"><section class="card card-pad"><div class="section-title"><div><h2>運動趨勢</h2><p>依訓練紀錄統計</p></div></div><div class="report-bars">${bars}</div></section><section class="card card-pad"><div class="section-title"><div><h2>正在整理本週回顧</h2><span class="tag blue">Firebase AI Logic</span></div></div><div class="loading-skeleton" style="height:125px;margin:14px 0"></div><p class="tiny">正在整理運動、目標與可用心率摘要。餐點資料不會納入。</p></section></div>` : report ? `<div class="grid grid-2" style="margin-top:18px"><section class="card card-pad"><div class="section-title"><div><h2>運動趨勢</h2><p>依訓練紀錄統計</p></div><span class="tag">${stats.activityCount} 次</span></div><div class="report-bars">${bars}</div><div class="tiny" style="margin-top:10px">每日運動分鐘數 · ${formatWeekRange(week)}</div></section><section class="card card-pad"><div class="section-title"><div><h2>每週回顧</h2><p>生成於 ${formatDate(report.generatedAt, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</p></div><span class="tag blue">Firebase AI Logic</span></div><p style="margin:0;color:var(--ink-2);font-size:13px;line-height:1.8">${esc(report.summary)}</p><div class="recommendation" style="margin-top:17px"><span class="recommendation-icon">${icon("spark")}</span><h3>給下週的一個建議</h3><p>${esc(report.recommendation)}</p></div></section></div>` : `<div class="grid grid-2" style="margin-top:18px"><section class="card card-pad"><div class="section-title"><div><h2>運動趨勢</h2><p>依訓練紀錄統計</p></div></div><div class="report-bars">${bars}</div><div class="tiny" style="margin-top:10px">每日運動分鐘數 · ${formatWeekRange(week)}</div></section><section class="card card-pad"><div class="empty-state"><div><span class="empty-state-icon">${icon("spark")}</span><h3>建立本週運動回顧</h3><p>回顧只會分析運動次數、時間、目標與可用心率，不包含餐點資料。</p>${button("產生本週回顧", "generate-report", { className: "btn-primary btn-small", icon: "spark" })}</div></div></section></div>`;
-  return `<div class="page-head"><div><div class="eyebrow">REFLECT & RESET</div><h1>每週回顧</h1><p class="page-subtitle">讓一週的紀錄成為下週的參考，不會自動變更你的計畫。</p></div><div class="head-actions">${reportAction}</div></div><section class="report-hero"><div class="eyebrow">WEEKLY MOVEMENT REVIEW</div><h2>${formatWeekRange(week)}</h2><p>用幾個清楚的數字看見累積。AI 建議僅供一般運動參考，不作為醫療判斷。</p><div class="report-stats"><div class="report-stat"><span>運動次數</span><strong>${stats.activityCount}<small style="font-size:11px;font-weight:500"> 次</small></strong></div><div class="report-stat"><span>運動時間</span><strong>${stats.totalMinutes}<small style="font-size:11px;font-weight:500"> 分鐘</small></strong></div><div class="report-stat"><span>本週目標</span><strong>${target}<small style="font-size:11px;font-weight:500"> 次</small></strong></div><div class="report-stat"><span>平均心率</span><strong>${stats.avgHeartRateBpm ?? "—"}<small style="font-size:11px;font-weight:500"> ${stats.avgHeartRateBpm ? "bpm" : ""}</small></strong></div></div></section><div class="section-title" style="margin-top:20px"><div class="week-toolbar"><button class="icon-button" type="button" data-action="report-week-prev" aria-label="前一週">${icon("left")}</button><div class="week-label">${reportWeekOffset === 0 ? "本週紀錄" : formatWeekRange(week)}</div><button class="icon-button" type="button" data-action="report-week-next" aria-label="下一週" ${reportWeekOffset >= 0 ? "disabled" : ""}>${icon("right")}</button>${reportWeekOffset !== 0 ? button("回到本週", "report-week-today", { className: "btn-small" }) : ""}</div><span class="tag gray">${report ? "已儲存回顧" : "尚未產生回顧"}</span></div>${generated}<div class="disclaimer" style="margin-top:17px">${icon("info")}<span>回顧僅分析運動紀錄、目標與心率摘要；餐點資料不會送入本週運動回顧，也不會自動建立或修改計畫。</span></div>`;
+  const weeklyRows = analytics.weeklyProgress.map((item) => `<div class="analysis-week-row"><span>${item.current ? "本週" : `${item.start.getMonth() + 1}/${item.start.getDate()}`}</span><div class="analysis-track"><span class="${item.complete ? "macro-protein" : ""}" style="width:${Math.min(100, Math.round(item.count / target * 100))}%"></span></div><strong>${item.count}/${target}</strong></div>`).join("");
+  const pointNext = 100 - (analytics.points % 100);
+  const correlation = analytics.dailyMealWorkoutCorrelation;
+  const correlationText = correlation == null
+    ? `同日有飲食與重訓量紀錄 ${analytics.pairedDays} 天；至少 5 天才顯示探索性相關係數。`
+    : `探索性相關係數 r = ${correlation.toFixed(2)}（${analytics.pairedDays} 個配對日）。${Math.abs(correlation) < 0.25 ? "目前看不出明顯線性關聯。" : correlation > 0 ? "兩項紀錄在樣本中同向變動。" : "兩項紀錄在樣本中反向變動。"} 這只表示同時變化，不代表因果。`;
+  const cardioRows = analytics.cardioCount ? `<div class="cardio-summary"><div><strong>${analytics.cardioMinutes}</strong><span>有氧分鐘</span></div><div><strong>${analytics.cardioAvgHeartRateBpm ?? "—"}</strong><span>${analytics.cardioAvgHeartRateBpm ? "平均心率 bpm" : "心率未記錄"}</span></div><div><strong>${analytics.cardioCount}</strong><span>有氧次數</span></div></div><div class="analysis-empty">心率區間與消耗熱量需連續心率取樣、個人資料或可信感測器來源；目前資料不含這些資訊，因此不推算。</div>` : `<div class="analysis-empty">本期間尚無有氧紀錄。開始記錄有氧時長與平均心率後，這裡會呈現訓練摘要；目前不會估算心率區間或消耗熱量。</div>`;
+  const earnedBadges = analytics.badges.filter((badge) => badge.earned);
+  const badgeCards = analytics.badges.map((badge) => `<div class="badge-chip ${badge.earned ? "earned" : ""}"><span>${badge.earned ? "✓" : "○"}</span><div><strong>${esc(badge.name)}</strong><small>${esc(badge.detail)}</small>${!badge.earned && badge.goal > 1 ? `<small>進度 ${badge.progress}/${badge.goal}</small>` : ""}</div></div>`).join("");
+  const aiPanel = aiBusy ? `<div class="analysis-ai-body"><div class="loading-skeleton" style="height:90px;margin:12px 0"></div><p class="tiny">正在整理訓練量、肌群分布與可用心率摘要。餐點資料不會送入。</p></div>` : report ? `<div class="analysis-ai-body"><p>${esc(report.summary)}</p><div class="recommendation"><span class="recommendation-icon">${icon("spark")}</span><h3>給下週的一個建議</h3><p>${esc(report.recommendation)}</p></div><p class="tiny">生成於 ${formatDate(report.generatedAt, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} · 僅使用訓練資料</p></div>` : `<div class="analysis-ai-body"><p>可根據本週頻率、訓練量變化、主要肌群與可用心率摘要，產出一項有依據的下週建議。</p>${button("產生本週 AI 建議", "generate-report", { className: "btn-primary btn-small", icon: "spark" })}</div>`;
+  const periodButtons = [["week", "週"], ["month", "月"], ["year", "年"]].map(([key, label]) => `<button type="button" data-action="report-period" data-period="${key}" class="period-tab ${reportPeriod === key ? "active" : ""}" aria-pressed="${reportPeriod === key}">${label}</button>`).join("");
+  return `<div class="page-head"><div><div class="eyebrow">INSIGHTS & CONSISTENCY</div><h1>數據分析與回顧</h1><p class="page-subtitle">從飲食、訓練量與習慣維持看見進步，資料不足時會明確說明。</p></div><div class="head-actions">${periodAction}</div></div>
+    <section class="report-hero"><div class="eyebrow">PERSONAL PROGRESS</div><h2>${periodLabel}</h2><p>營養數值來自你確認的餐點紀錄；訓練量採組數 × 次數 × 重量，分類會依常見動作名稱推定。</p><div class="report-stats"><div class="report-stat"><span>運動次數</span><strong>${analytics.workouts.length}<small> 次</small></strong></div><div class="report-stat"><span>運動時間</span><strong>${analytics.workouts.reduce((sum, item) => sum + Number(item.durationMin || 0), 0)}<small> 分鐘</small></strong></div><div class="report-stat"><span>力量訓練量</span><strong>${Math.round(analytics.strengthVolume).toLocaleString()}<small> kg·次</small></strong></div><div class="report-stat"><span>餐點平均熱量</span><strong>${analytics.mealDays ? Math.round(analytics.nutrition.caloriesKcal / analytics.mealDays).toLocaleString() : "—"}<small>${analytics.mealDays ? " kcal / 記錄日" : " 尚無資料"}</small></strong></div></div></section>
+    <section class="analysis-period-toolbar"><div class="period-tabs" role="group" aria-label="分析時間區間">${periodButtons}</div><div class="week-toolbar"><button class="icon-button" type="button" data-action="report-period-prev" aria-label="前一${reportPeriod === "week" ? "週" : reportPeriod === "month" ? "月" : "年"}">${icon("left")}</button><strong class="week-label">${periodLabel}</strong><button class="icon-button" type="button" data-action="report-period-next" aria-label="下一個期間" ${reportPeriodOffset >= 0 ? "disabled" : ""}>${icon("right")}</button>${reportPeriodOffset !== 0 ? button("回到目前", "report-period-today", { className: "btn-small" }) : ""}</div></section>
+    <div class="grid grid-2 analysis-grid"><section class="card card-pad"><div class="section-title"><div><h2>運動時間趨勢</h2><p>${reportPeriod === "week" ? "每日" : reportPeriod === "month" ? "每週" : "每月"}運動分鐘數</p></div><span class="tag">${analytics.workouts.length} 次</span></div><div class="analysis-chart" style="--analysis-count:${analytics.buckets.length}">${trendBars}</div><p class="analysis-caption">看出訓練量在期間內何時集中；分鐘數不代表訓練品質。</p></section>
+    <section class="card card-pad"><div class="section-title"><div><h2>飲食與三大營養素</h2><p>${analytics.meals.length} 餐 · ${analytics.mealDays} 個記錄日 · 每筆均為使用者確認值</p></div><span class="tag orange">估算 / 手動</span></div><div class="analysis-nutrition-total"><strong>${Math.round(analytics.nutrition.caloriesKcal).toLocaleString()}</strong><span>期間累計 kcal</span><small>${analytics.mealDays ? `平均 ${Math.round(analytics.nutrition.caloriesKcal / analytics.mealDays).toLocaleString()} kcal / 記錄日` : "尚無餐點紀錄，避免以未記錄日當作零攝取"}</small></div>${macroRows}<div class="analysis-divider"></div><h3 class="analysis-subhead">用餐時段分布</h3>${timingRows}<p class="analysis-caption">比例依營養素熱量換算（蛋白質、碳水 4 kcal/g，脂肪 9 kcal/g），與總熱量估算可能有四捨五入差異。</p></section>
+    <section class="card card-pad"><div class="section-title"><div><h2>重訓 Volume 與肌群平衡</h2><p>組數 × 次數 × 重量；依動作名稱推定肌群</p></div><span class="tag">${analytics.setCount} 組 · ${analytics.repCount} 次</span></div><div class="analysis-volume-total"><strong>${Math.round(analytics.strengthVolume).toLocaleString()}</strong><span>kg·次 總訓練量</span></div>${muscleRows}<p class="analysis-caption">自填或未辨識的動作會列在「其他 / 未分類」。體重自重動作目前不計入 kg·次。</p></section>
+    <section class="card card-pad"><div class="section-title"><div><h2>有氧與心率</h2><p>以已記錄欄位摘要，不補造感測數據</p></div><span class="tag orange">${analytics.heartRateCoverage ? `心率覆蓋 ${Math.round(analytics.heartRateCoverage * 100)}%` : "資料有限"}</span></div>${cardioRows}</section>
+    <section class="card card-pad"><div class="section-title"><div><h2>飲食 × 訓練量</h2><p>同一天有餐點與重訓紀錄的探索性關聯</p></div><span class="tag blue">${correlation == null ? "樣本不足" : `r ${correlation.toFixed(2)}`}</span></div><div class="analysis-correlation"><strong>${correlation == null ? "—" : correlation > 0.25 ? "同向變動" : correlation < -0.25 ? "反向變動" : "關聯不明顯"}</strong><p>${correlationText}</p></div><p class="analysis-caption">沒有依「吃得多」或「消耗熱量」加分；飲食與運動資料只作個人回顧，不代表因果。</p></section>
+    <section class="card card-pad"><div class="section-title"><div><h2>每週目標維持率</h2><p>最近 8 週實際完成次數 / 個人週目標 ${target} 次</p></div><span class="tag">${analytics.goalRate == null ? "—" : `${analytics.goalRate}%`}</span></div><div class="analysis-weekly-bars">${weeklyRows}</div><p class="analysis-caption">維持率 = 達標的完整週數 ÷ 已經過的完整週數；本週另列進度，不納入分母。</p></section></div>
+    <section class="card card-pad analysis-game"><div class="section-title"><div><h2>把穩定累積變成遊戲進度</h2><p>點數只依運動日與達成個人週目標計算；不依熱量消耗或訓練量鼓勵過度運動。</p></div><span class="tag">${analytics.points.toLocaleString()} 點</span></div><div class="game-progress-grid"><div class="tree-card"><div class="tree-illustration" aria-hidden="true">${["種子", "發芽"].includes(analytics.treeStage) ? "🌱" : analytics.treeStage === "幼苗" ? "🌿" : analytics.treeStage === "小樹" ? "🌳" : "🌲"}</div><div><span class="eyebrow">你的習慣樹</span><h3>${analytics.treeStage}</h3><p>已達成 ${analytics.totalGoalWeeks} 個週目標 · 下一階段：${analytics.treeNextStage}</p><div class="analysis-track"><span class="macro-protein" style="width:${analytics.treeProgress}%"></span></div></div></div><div class="points-card"><strong>${analytics.points % 100}<small> / 100</small></strong><span>距下一點數里程碑約 ${pointNext} 點</span><div class="analysis-track"><span style="width:${analytics.points % 100}%"></span></div><small>目前連續運動 ${analytics.streak} 天。每個運動日 +10 點；達成週目標 +20 點。點數由紀錄即時計算，刪除紀錄後會同步重算。</small></div></div><div class="analysis-divider"></div><div class="section-title"><div><h3>成就徽章</h3><p>依目前已保存的紀錄重新計算</p></div><span class="tag">已解鎖 ${earnedBadges.length} / ${analytics.badges.length}</span></div><div class="badge-grid">${badgeCards}</div></section>
+    <section class="card card-pad analysis-ai"><div class="section-title"><div><h2>本週個人化 AI 建議</h2><p>參考運動頻率、重量 × 次數趨勢、肌群分布與已記錄心率</p></div><span class="tag blue">Gemini · 僅運動摘要</span></div><div class="analysis-ai-toolbar"><div class="week-toolbar"><button class="icon-button" type="button" data-action="report-week-prev" aria-label="前一週">${icon("left")}</button><strong class="week-label">${reportWeekOffset === 0 ? "本週" : formatWeekRange(week)}</strong><button class="icon-button" type="button" data-action="report-week-next" aria-label="下一週" ${reportWeekOffset >= 0 ? "disabled" : ""}>${icon("right")}</button>${reportWeekOffset !== 0 ? button("回到本週", "report-week-today", { className: "btn-small" }) : ""}</div><span class="tag gray">${report ? "已保存建議" : "尚未產生"}</span></div>${aiPanel}</section>
+    <div class="disclaimer" style="margin-top:17px">${icon("info")}<span>餐點欄位目前只在本機頁面用於圖表，不會傳送給 Gemini。沒有連續心率樣本、活動熱量來源或個人最大心率時，心率區間與運動消耗熱量不顯示。跨維度關聯為描述性分析，不能解讀成因果或醫療建議。</span></div>`;
 }
 
 function renderSettings(state) {
@@ -258,7 +292,7 @@ function renderSettings(state) {
   const consent = Boolean(profile.aiConsentAt);
   const goalOptions = Object.entries(GOALS).map(([key, item]) => `<option value="${key}" ${profile.primaryGoal === key ? "selected" : ""}>${esc(item.label)}</option>`).join("");
   return `<div class="page-head"><div><div class="eyebrow">YOUR ACCOUNT</div><h1>帳號與設定</h1><p class="page-subtitle">管理個人目標、AI 使用同意與帳戶資料。</p></div></div><div class="settings-grid"><nav class="card settings-nav" aria-label="設定分類"><button class="active" type="button" data-action="settings-scroll" data-target="profile-settings">${icon("settings")}個人資料</button><button type="button" data-action="settings-scroll" data-target="privacy-settings">${icon("shield")}AI 與隱私</button><button type="button" data-action="settings-scroll" data-target="data-settings">${icon("download")}資料管理</button></nav><div class="home-main"><section class="card card-pad settings-section" id="profile-settings"><div class="section-title"><div><h2>個人資料與目標</h2><p>個人資料與目標會儲存在你的 Firebase 帳戶。</p></div><span class="avatar">${esc(initials(profile.displayName))}</span></div><form id="profile-form"><div class="form-grid"><div class="field"><label for="profile-name">顯示名稱</label><input class="input" id="profile-name" name="displayName" maxlength="40" required value="${esc(profile.displayName)}"></div><div class="field"><label for="profile-email">Google 帳號</label><input class="input" id="profile-email" value="${esc(profile.email)}" readonly aria-readonly="true"><span class="field-hint">此欄位同步自目前登入的 Google 帳戶。</span></div><div class="field"><label for="profile-goal">主要目標</label><select class="select" id="profile-goal" name="primaryGoal">${goalOptions}</select></div><div class="field"><label for="profile-target">每週運動目標</label><select class="select" id="profile-target" name="weeklyTargetSessions">${[1,2,3,4,5,6,7].map((n) => `<option value="${n}" ${Number(profile.weeklyTargetSessions) === n ? "selected" : ""}>每週 ${n} 次</option>`).join("")}</select></div><div class="field"><label>時區</label><input class="input" value="Asia/Taipei" readonly></div></div><div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn btn-primary" type="submit">儲存設定</button></div></form></section>
-    <section class="card card-pad settings-section" id="privacy-settings"><div class="section-title"><div><h2>AI 與隱私</h2><p>使用 AI 前會說明資料傳送範圍，並由你決定是否同意。</p></div><span class="tag ${consent ? "" : "gray"}">${consent ? "已同意" : "尚未同意"}</span></div><div class="setting-row"><div class="setting-copy"><strong>AI 使用同意</strong><span>${consent ? `同意時間：${formatLongDate(profile.aiConsentAt)}` : "未同意時仍可手動記錄運動與餐點。"}</span></div><div class="setting-actions">${consent ? button("撤回同意", "revoke-consent", { className: "btn-small" }) : button("查看說明", "show-consent", { className: "btn-small btn-soft" })}</div></div><div class="no-data-notice">${icon("info")}<span>餐點照片只會在你啟動辨識時傳送至 Firebase AI Logic，不會保存原圖；每週回顧僅傳送運動摘要。AI 估算僅供參考，不構成醫療建議。</span></div></section>
+    <section class="card card-pad settings-section" id="privacy-settings"><div class="section-title"><div><h2>AI 與隱私</h2><p>使用 AI 前會說明資料傳送範圍，並由你決定是否同意。</p></div><span class="tag ${consent ? "" : "gray"}">${consent ? "已同意" : "尚未同意"}</span></div><div class="setting-row"><div class="setting-copy"><strong>AI 使用同意</strong><span>${consent ? `同意時間：${formatLongDate(profile.aiConsentAt)}` : "未同意時仍可手動記錄運動與餐點。"}</span></div><div class="setting-actions">${consent ? button("撤回同意", "revoke-consent", { className: "btn-small" }) : button("查看說明", "show-consent", { className: "btn-small btn-soft" })}</div></div><div class="no-data-notice">${icon("info")}<span>餐點照片只會在你啟動辨識時傳送至 Firebase AI Logic，不會保存原圖；每週 AI 建議會傳送運動次數、時間、組數與重量 × 次數趨勢摘要，不包含餐點資料。AI 估算僅供參考，不構成醫療建議。</span></div></section>
     <section class="card card-pad settings-section" id="data-settings"><div class="section-title"><div><h2>資料管理</h2><p>匯出、清除或結束目前帳戶。</p></div></div><div class="setting-row"><div class="setting-copy"><strong>匯出個人資料</strong><span>下載此帳戶的計畫、訓練、餐點與回顧 JSON。</span></div><div class="setting-actions">${button("匯出資料", "export-data", { className: "btn-small", icon: "download" })}</div></div><div class="setting-row"><div class="setting-copy"><strong>登出</strong><span>登出 Google 帳戶；雲端資料會保留於你的帳戶中。</span></div><div class="setting-actions">${button("登出", "logout", { className: "btn-small" })}</div></div><div class="setting-row"><div class="setting-copy"><strong>刪除帳戶資料</strong><span>永久刪除此帳戶的個人設定、計畫、紀錄與回顧。</span></div><div class="setting-actions">${button("刪除資料", "delete-account", { className: "btn-small btn-danger", icon: "trash" })}</div></div></section><div class="tiny text-right">帳戶資料儲存於 Firebase Firestore，僅登入帳戶本人可存取。</div></div></div>`;
 }
 
@@ -335,7 +369,7 @@ function renderMealEditModal(input = {}) {
 }
 
 function renderConsentModal(payload = {}) {
-  return `<div class="modal-backdrop" data-action="backdrop-close"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><header class="modal-head"><div><h2 id="modal-title">AI 資料使用說明</h2><p>使用 AI 功能前，請先了解資料處理方式。</p></div><button class="icon-button modal-close" type="button" data-action="close-modal" aria-label="關閉">${icon("close")}</button></header><div class="modal-body"><p style="color:var(--ink-2);font-size:12px">同意後，系統會在你啟動 AI 功能時將必要資料送至 Firebase AI Logic（Gemini）分析：</p><div class="consent-options"><div class="consent-option">${icon("activity")}<span><strong>每週運動回顧</strong><br>運動次數、時間、目標及可用心率摘要。不會包含餐點資料。</span></div><div class="consent-option">${icon("meal")}<span><strong>餐點照片估算</strong><br>你選擇的餐點照片會用於分析；原圖不會保存至 Firestore，確認或離開流程後即從頁面清除。</span></div></div><div class="no-data-notice" style="margin-top:14px">${icon("info")}<span>AI 輸出可能不準確，請先確認餐點營養估算；內容僅供一般運動管理參考，不提供醫療診斷。你仍可不使用 AI，改為手動輸入。</span></div></div><footer class="modal-foot"><button class="btn" type="button" data-action="close-modal">稍後再說</button><button class="btn btn-primary" type="button" data-action="accept-consent" data-next="${esc(payload.next || "")}">我已了解並同意</button></footer></section></div>`;
+  return `<div class="modal-backdrop" data-action="backdrop-close"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><header class="modal-head"><div><h2 id="modal-title">AI 資料使用說明</h2><p>使用 AI 功能前，請先了解資料處理方式。</p></div><button class="icon-button modal-close" type="button" data-action="close-modal" aria-label="關閉">${icon("close")}</button></header><div class="modal-body"><p style="color:var(--ink-2);font-size:12px">同意後，系統會在你啟動 AI 功能時將必要資料送至 Firebase AI Logic（Gemini）分析：</p><div class="consent-options"><div class="consent-option">${icon("activity")}<span><strong>每週運動回顧</strong><br>運動次數、時間、組數、重量 × 次數、肌群摘要、目標及已記錄心率。不會包含餐點資料。</span></div><div class="consent-option">${icon("meal")}<span><strong>餐點照片估算</strong><br>你選擇的餐點照片會用於分析；原圖不會保存至 Firestore，確認或離開流程後即從頁面清除。</span></div></div><div class="no-data-notice" style="margin-top:14px">${icon("info")}<span>AI 輸出可能不準確，請先確認餐點營養估算；內容僅供一般運動管理參考，不提供醫療診斷。你仍可不使用 AI，改為手動輸入。</span></div></div><footer class="modal-foot"><button class="btn" type="button" data-action="close-modal">稍後再說</button><button class="btn btn-primary" type="button" data-action="accept-consent" data-next="${esc(payload.next || "")}">我已了解並同意</button></footer></section></div>`;
 }
 
 function renderConfirmModal(payload = {}) {
@@ -417,7 +451,7 @@ async function generateReport() {
       showToast("本週回顧已保存", "已載入先前建立的回顧，不會重新產生。", "info");
       return;
     }
-    const review = await firebaseAI.generateWeeklyReview(summary, GOALS[state.profile.primaryGoal]?.label);
+    const review = await firebaseAI.generateWeeklyReview(buildWeeklyAIContext(state, week, summary), GOALS[state.profile.primaryGoal]?.label);
     const result = await repository.saveWeeklyReport(week.key, { ...review, weekStart: week.start.toISOString(), weekEnd: week.end.toISOString(), activityCount: summary.activityCount, totalMinutes: summary.totalMinutes, avgHeartRateBpm: summary.avgHeartRateBpm });
     showToast(result.created ? "本週回顧已產生" : "本週回顧已保存", result.created ? "AI 建議已保存，計畫不會自動變更。" : "其他分頁已建立本週回顧，已載入保存版本。", result.created ? "success" : "info");
   } catch (error) {
@@ -676,6 +710,10 @@ root.addEventListener("click", async (event) => {
   if (action === "report-week-prev") { reportWeekOffset -= 1; render(); return; }
   if (action === "report-week-next") { reportWeekOffset = Math.min(0, reportWeekOffset + 1); render(); return; }
   if (action === "report-week-today") { reportWeekOffset = 0; render(); return; }
+  if (action === "report-period") { reportPeriod = ["week", "month", "year"].includes(actionButton.dataset.period) ? actionButton.dataset.period : "week"; reportPeriodOffset = 0; render(); return; }
+  if (action === "report-period-prev") { reportPeriodOffset -= 1; render(); return; }
+  if (action === "report-period-next") { reportPeriodOffset = Math.min(0, reportPeriodOffset + 1); render(); return; }
+  if (action === "report-period-today") { reportPeriodOffset = 0; render(); return; }
   if (action === "close-modal") { closeModal(); return; }
   if (action === "accept-consent") {
     try {
@@ -717,6 +755,8 @@ root.addEventListener("click", async (event) => {
       if (payload.kind === "seed-demo-workouts") {
         const result = await repository.seedDemoWorkouts();
         reportWeekOffset = -1;
+        reportPeriod = "week";
+        reportPeriodOffset = -1;
         modalState = null;
         render();
         showToast(result.added ? "測試紀錄已載入" : "測試紀錄已存在", result.added ? `新增 ${result.added} 筆虛構紀錄；本週趨勢已切換至上週。` : "測試紀錄不會重複新增。", result.added ? "success" : "info");

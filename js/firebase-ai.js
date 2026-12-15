@@ -1,4 +1,4 @@
-import { aiModel } from "./firebase-client.js?v=20261215-5";
+import { aiModel } from "./firebase-client.js?v=20261215-6";
 
 export class FirebaseAIError extends Error {
   constructor(message, code = "FIREBASE_AI_ERROR") {
@@ -74,9 +74,18 @@ export const firebaseAI = {
       avgHeartRateBpm: summary.avgHeartRateBpm == null ? null : Number(summary.avgHeartRateBpm),
       strengthSessions: Number(summary.strengthSessions || 0),
       cardioMinutes: Number(summary.cardioMinutes || 0),
+      currentWeekVolumeKgReps: Number(summary.currentWeekVolumeKgReps || 0),
+      previousWeekVolumeKgReps: Number(summary.previousWeekVolumeKgReps || 0),
+      volumeChangePercent: summary.volumeChangePercent == null ? null : Number(summary.volumeChangePercent),
+      setCount: Number(summary.setCount || 0),
+      topMuscleGroups: Array.isArray(summary.topMuscleGroups) ? summary.topMuscleGroups.slice(0, 5).map((value) => String(value).slice(0, 50)) : [],
+      recordedCardioAverageHeartRateBpm: summary.recordedCardioAverageHeartRateBpm == null ? null : Number(summary.recordedCardioAverageHeartRateBpm),
+      cardioHeartRateCoveragePercent: Number(summary.cardioHeartRateCoveragePercent || 0),
+      weekProgressDays: Math.max(1, Math.min(7, Number(summary.weekProgressDays || 7))),
+      isCurrentWeekInProgress: Boolean(summary.isCurrentWeekInProgress),
       goal: String(goalLabel || "養成習慣").slice(0, 40),
     };
-    const prompt = `請用繁體中文撰寫一週運動回顧，僅使用以下運動摘要，勿推測健康狀況、診斷疾病或提供醫療建議。資料：${JSON.stringify(safeSummary)}。只輸出 JSON：{"summary":"一至兩句回顧","recommendation":"一項溫和、可執行的下週建議"}。建議不可自動修改運動計畫。`;
+    const prompt = `請用繁體中文撰寫一週運動回顧，僅使用以下運動摘要，勿推測健康狀況、診斷疾病或提供醫療建議。重量×次數總和只可稱為訓練量，不可推斷實際體能或最大肌力；資料不足時請直說。若 isCurrentWeekInProgress 為 true，本週數字尚未涵蓋完整七天，不得與上週完整週總量直接比較。不要建議大幅增加訓練量，也不要使用心率區間或消耗熱量（沒有取樣/來源）。資料：${JSON.stringify(safeSummary)}。只輸出 JSON：{"summary":"一至兩句回顧，可比較本週與上週運動次數或訓練量","recommendation":"一項溫和、可執行的下週建議，可參考主要肌群與訓練量變化"}。建議不可自動修改運動計畫。`;
     const result = await aiModel.generateContent(prompt);
     const parsed = parseJsonResponse(result.response.text());
     if (typeof parsed.summary !== "string" || typeof parsed.recommendation !== "string") {

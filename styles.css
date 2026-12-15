@@ -460,3 +460,87 @@ h1 { margin-bottom: 6px; color: var(--ink); font-size: clamp(25px, 2.2vw, 34px);
   .form-grid { grid-template-columns: 1fr; }
   .field.full { grid-column: auto; }
 }
+
+/* Data analysis and gamification */
+.analysis-period-toolbar { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:20px 0 14px; }
+.period-tabs { display:inline-flex; gap:4px; padding:4px; background:#edf2ed; border:1px solid var(--line); border-radius:12px; }
+.period-tab { min-width:48px; padding:8px 13px; color:var(--muted); background:transparent; border:0; border-radius:9px; cursor:pointer; font:inherit; font-size:12px; font-weight:700; }
+.period-tab.active { color:var(--green-900); background:#fff; box-shadow:0 2px 7px rgba(30,65,45,.1); }
+.analysis-grid { align-items:stretch; }
+.analysis-chart { display:grid; height:190px; grid-template-columns:repeat(var(--analysis-count,7),minmax(0,1fr)); align-items:end; gap:clamp(3px,1.2vw,12px); padding:12px 3px 0; border-bottom:1px solid var(--line); }
+.analysis-chart-col { display:flex; min-width:0; height:100%; flex-direction:column; align-items:center; justify-content:flex-end; gap:5px; }
+.analysis-chart-col strong { min-height:12px; color:var(--muted); font-size:9px; font-weight:600; }
+.analysis-chart-track { display:flex; width:100%; height:132px; align-items:end; justify-content:center; }
+.analysis-chart-track > span { width:min(27px,75%); min-height:3px; background:linear-gradient(180deg,#badf77,#66ac73); border-radius:7px 7px 2px 2px; }
+.analysis-chart-col small { overflow:hidden; max-width:100%; padding:0 1px 7px; color:var(--muted); font-size:9px; text-overflow:ellipsis; white-space:nowrap; }
+.analysis-caption { margin:12px 0 0; color:var(--muted); font-size:10px; line-height:1.7; }
+.analysis-nutrition-total,.analysis-volume-total { display:flex; align-items:baseline; gap:8px; margin:3px 0 17px; }
+.analysis-nutrition-total strong,.analysis-volume-total strong { color:var(--ink); font-size:29px; letter-spacing:-.04em; }
+.analysis-nutrition-total > span,.analysis-volume-total > span { color:var(--muted); font-size:11px; }
+.analysis-nutrition-total small { margin-left:auto; color:var(--muted); font-size:10px; }
+.analysis-macro-row { display:grid; grid-template-columns:90px minmax(60px,1fr) 95px; align-items:center; gap:10px; margin:11px 0; }
+.analysis-macro-row > div:first-child { display:flex; justify-content:space-between; gap:4px; font-size:11px; }
+.analysis-macro-row > div:first-child span { color:var(--muted); white-space:nowrap; }
+.analysis-track { overflow:hidden; height:8px; background:#edf1ed; border-radius:99px; }
+.analysis-track > span { display:block; height:100%; min-width:0; background:linear-gradient(90deg,#a8d385,#5d9e6d); border-radius:inherit; }
+.analysis-track > span.macro-protein { background:linear-gradient(90deg,#9acb76,#438b67); }
+.analysis-track > span.macro-carbs { background:linear-gradient(90deg,#f0c778,#d98c47); }
+.analysis-track > span.macro-fat { background:linear-gradient(90deg,#d6a6b7,#b16e88); }
+.analysis-macro-row > small { color:var(--muted); font-size:9px; text-align:right; white-space:nowrap; }
+.analysis-divider { height:1px; margin:17px 0; background:var(--line); }
+.analysis-subhead { margin:0 0 9px; color:var(--ink-2); font-size:12px; }
+.analysis-timing-row,.analysis-week-row { display:grid; grid-template-columns:92px minmax(50px,1fr) auto; align-items:center; gap:10px; margin:11px 0; }
+.analysis-timing-row > span,.analysis-week-row > span { color:var(--ink-2); font-size:10px; }
+.analysis-timing-row > strong,.analysis-week-row > strong { color:var(--ink-2); font-size:10px; white-space:nowrap; }
+.analysis-empty { margin-top:12px; padding:12px 13px; color:var(--muted); background:#f6f8f5; border:1px solid var(--line); border-radius:11px; font-size:10px; line-height:1.7; }
+.analysis-correlation { margin-top:5px; padding:15px; background:linear-gradient(135deg,#f1f7ee,#f5f8f6); border-radius:13px; }
+.analysis-correlation > strong { color:var(--green-900); font-size:17px; }
+.analysis-correlation p { margin:7px 0 0; color:var(--ink-2); font-size:11px; line-height:1.8; }
+.analysis-weekly-bars { margin-top:6px; }
+.cardio-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:16px 0 10px; }
+.cardio-summary > div { display:flex; min-height:76px; flex-direction:column; justify-content:center; padding:11px; background:#f6f8f5; border-radius:12px; }
+.cardio-summary strong { color:var(--ink); font-size:22px; }
+.cardio-summary span { color:var(--muted); font-size:9px; }
+.analysis-game { margin-top:16px; }
+.game-progress-grid { display:grid; grid-template-columns:1.3fr 1fr; gap:12px; }
+.tree-card,.points-card { display:flex; align-items:center; gap:15px; min-height:120px; padding:17px; background:#f4f8f1; border:1px solid #e6eee3; border-radius:15px; }
+.tree-illustration { display:grid; width:64px; height:64px; flex:none; place-items:center; background:#e5f0dd; border-radius:20px; font-size:37px; }
+.tree-card .eyebrow { margin-bottom:3px; color:var(--muted); font-size:9px; }
+.tree-card h3 { margin:0; color:var(--green-900); font-size:18px; }
+.tree-card p { margin:4px 0 9px; color:var(--muted); font-size:10px; }
+.tree-card .analysis-track { max-width:250px; }
+.points-card { align-items:flex-start; flex-direction:column; justify-content:center; gap:7px; background:#fbf7ed; border-color:#f1ead6; }
+.points-card > strong { color:#815e1f; font-size:26px; }
+.points-card > strong small { font-size:12px; font-weight:600; }
+.points-card > span,.points-card > small { color:var(--muted); font-size:10px; line-height:1.6; }
+.points-card .analysis-track { width:100%; }
+.badge-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+.badge-chip { display:flex; gap:9px; min-height:70px; padding:11px; color:#94a098; background:#f7f8f7; border:1px solid #edf0ed; border-radius:12px; }
+.badge-chip.earned { color:var(--green-900); background:#f0f7ed; border-color:#dbead6; }
+.badge-chip > span { display:grid; width:25px; height:25px; flex:none; place-items:center; color:inherit; background:#e8eee8; border-radius:50%; font-size:12px; font-weight:800; }
+.badge-chip.earned > span { background:#dcebd4; }
+.badge-chip strong,.badge-chip small { display:block; }
+.badge-chip strong { margin:1px 0 4px; color:var(--ink-2); font-size:10px; }
+.badge-chip small { color:var(--muted); font-size:9px; line-height:1.5; }
+.analysis-ai { margin-top:16px; }
+.analysis-ai-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+.analysis-ai-body { padding-top:10px; color:var(--ink-2); font-size:12px; line-height:1.8; }
+.analysis-ai-body > p:first-child { margin-top:0; }
+.analysis-ai-body .recommendation { margin-top:12px; }
+
+@media (max-width:760px) {
+  .analysis-period-toolbar { align-items:stretch; flex-direction:column; }
+  .period-tabs { justify-content:center; }
+  .game-progress-grid { grid-template-columns:1fr; }
+  .badge-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .analysis-macro-row { grid-template-columns:78px minmax(40px,1fr) 78px; gap:7px; }
+}
+@media (max-width:420px) {
+  .analysis-timing-row,.analysis-week-row { grid-template-columns:75px minmax(40px,1fr) auto; gap:7px; }
+  .analysis-macro-row > div:first-child { flex-direction:column; gap:1px; }
+  .analysis-macro-row > small { font-size:8px; }
+  .badge-grid { grid-template-columns:1fr; }
+  .tree-card,.points-card { padding:13px; }
+  .tree-illustration { width:52px; height:52px; font-size:30px; }
+  .analysis-chart-col small { font-size:8px; }
+}
