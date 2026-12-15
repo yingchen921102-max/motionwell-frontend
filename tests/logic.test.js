@@ -50,12 +50,11 @@ test("five demo workouts produce the expected weekly trend bars and summary", ()
     activityType: index === 3 ? "cardio" : "strength",
     performedAt: dates[index].toISOString(),
     durationMin,
-    avgHeartRateBpm: [126, 118, 138, 151, 132][index],
   }));
   const summary = summarizeWeek({ profile: { weeklyTargetSessions: 4 }, plans: [], workouts }, getWeekView(0, monday));
   assert.equal(summary.activityCount, 5);
   assert.equal(summary.totalMinutes, 210);
-  assert.equal(summary.avgHeartRateBpm, 133);
+  assert.equal(summary.avgHeartRateBpm, null);
   assert.equal(summary.cardioMinutes, 35);
   assert.equal(summary.strengthSessions, 4);
   assert.deepEqual(summary.days.map((day) => day.minutes), [0, 45, 30, 60, 0, 35, 40]);

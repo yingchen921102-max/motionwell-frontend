@@ -1,4 +1,4 @@
-import { aiModel } from "./firebase-client.js?v=20261215-4";
+import { aiModel } from "./firebase-client.js?v=20261215-5";
 
 export class FirebaseAIError extends Error {
   constructor(message, code = "FIREBASE_AI_ERROR") {

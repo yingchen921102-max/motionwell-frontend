@@ -12,7 +12,7 @@ import {
   writeBatch,
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { GoogleAuthProvider, deleteUser, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { auth, db } from "./firebase-client.js?v=20261215-4";
+import { auth, db } from "./firebase-client.js?v=20261215-5";
 
 const nowIso = () => new Date().toISOString();
 const clone = (value) => structuredClone(value);
@@ -322,11 +322,11 @@ export const repository = {
     weekStart.setHours(0, 0, 0, 0);
     weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7) - 7);
     const examples = [
-      { day: 1, title: "測試資料｜上肢", activityType: "strength", durationMin: 45, avgHeartRateBpm: 126, exercises: [{ name: "槓鈴臥推", sets: [{ reps: 10, weightKg: 30 }, { reps: 10, weightKg: 32.5 }, { reps: 8, weightKg: 35 }] }, { name: "坐姿划船", sets: [{ reps: 12, weightKg: 25 }, { reps: 12, weightKg: 27.5 }, { reps: 10, weightKg: 30 }] }] },
-      { day: 2, title: "測試資料｜核心", activityType: "strength", durationMin: 30, avgHeartRateBpm: 118, exercises: [{ name: "捲腹", sets: [{ reps: 15, weightKg: 0 }, { reps: 15, weightKg: 0 }, { reps: 12, weightKg: 0 }] }, { name: "滑輪捲腹", sets: [{ reps: 15, weightKg: 12.5 }, { reps: 15, weightKg: 15 }, { reps: 12, weightKg: 17.5 }] }] },
-      { day: 3, title: "測試資料｜下肢", activityType: "strength", durationMin: 60, avgHeartRateBpm: 138, exercises: [{ name: "深蹲", sets: [{ reps: 10, weightKg: 40 }, { reps: 8, weightKg: 45 }, { reps: 8, weightKg: 50 }] }, { name: "腿推機", sets: [{ reps: 12, weightKg: 80 }, { reps: 12, weightKg: 90 }, { reps: 10, weightKg: 100 }] }] },
-      { day: 5, title: "測試資料｜慢跑", activityType: "cardio", durationMin: 35, distanceKm: 4.2, avgHeartRateBpm: 151, exercises: [] },
-      { day: 6, title: "測試資料｜全身", activityType: "strength", durationMin: 40, avgHeartRateBpm: 132, exercises: [{ name: "臀推", sets: [{ reps: 12, weightKg: 40 }, { reps: 10, weightKg: 50 }, { reps: 10, weightKg: 55 }] }, { name: "高位下拉", sets: [{ reps: 12, weightKg: 30 }, { reps: 10, weightKg: 35 }, { reps: 10, weightKg: 40 }] }] },
+      { day: 1, title: "測試資料｜上肢", activityType: "strength", durationMin: 45, exercises: [{ name: "槓鈴臥推", sets: [{ reps: 10, weightKg: 20 }] }] },
+      { day: 2, title: "測試資料｜核心", activityType: "strength", durationMin: 30, exercises: [{ name: "滑輪捲腹", sets: [{ reps: 10, weightKg: 20 }] }] },
+      { day: 3, title: "測試資料｜下肢", activityType: "strength", durationMin: 60, exercises: [{ name: "深蹲", sets: [{ reps: 10, weightKg: 20 }] }] },
+      { day: 5, title: "測試資料｜慢跑", activityType: "cardio", durationMin: 35, exercises: [] },
+      { day: 6, title: "測試資料｜全身", activityType: "strength", durationMin: 40, exercises: [{ name: "臀推", sets: [{ reps: 10, weightKg: 20 }] }] },
     ];
     const planned = examples.map((example, index) => {
       const date = new Date(weekStart);
@@ -340,8 +340,8 @@ export const repository = {
         performedAt: atLocalTime(date, example.day === 5 ? 7 : 18, 0),
         durationMin: example.durationMin,
         distanceKm: example.distanceKm ?? null,
-        avgHeartRateBpm: example.avgHeartRateBpm,
-        notes: "MotionWell 虛構測試資料；可在訓練紀錄搜尋「測試資料」後刪除。",
+        avgHeartRateBpm: example.avgHeartRateBpm ?? null,
+        notes: null,
         exercises: example.exercises.map((exercise) => ({
           name: exercise.name,
           sets: exercise.sets.map((set, setIndex) => ({ setNo: setIndex + 1, ...set })),
@@ -353,7 +353,16 @@ export const repository = {
     const missing = planned.filter((item) => !knownIds.has(item.id));
     if (!missing.length) return { added: 0, weekStart: localDate(weekStart) };
 
-    for (const item of missing) await this.saveWorkout(item.input);
+    for (const item of missing) {
+      try {
+        await this.saveWorkout(item.input);
+      } catch (cause) {
+        const error = new Error(`測試紀錄「${item.input.title}」無法儲存。`, { cause });
+        error.code = cause?.code;
+        error.demoWorkoutTitle = item.input.title;
+        throw error;
+      }
+    }
     return { added: missing.length, weekStart: localDate(weekStart) };
   },
 

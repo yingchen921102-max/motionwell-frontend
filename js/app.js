@@ -1,10 +1,10 @@
-import { repository, localDate, atLocalTime } from "./repository.js?v=20261215-4";
-import { firebaseAI, FirebaseAIError } from "./firebase-ai.js?v=20261215-4";
+import { repository, localDate, atLocalTime } from "./repository.js?v=20261215-5";
+import { firebaseAI, FirebaseAIError } from "./firebase-ai.js?v=20261215-5";
 import {
   ACTIVITY_LABELS, GOALS, STATUS_LABELS, WEEKDAY_NAMES, compareWeeks, formatDate, formatLongDate,
   formatNumber, formatTime, formatWeekRange, getGreeting, getTodayPlans, getWeekView, localDateKey,
   mealTotals, plansForWeek, startOfWeek, summarizeWeek, totalWorkoutSets, workoutsForWeek,
-} from "./logic.js?v=20261215-4";
+} from "./logic.js?v=20261215-5";
 
 const root = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
@@ -737,7 +737,7 @@ root.addEventListener("click", async (event) => {
       }
     } catch (error) {
       const message = error?.code === "permission-denied"
-        ? "Firebase 拒絕寫入（permission-denied）。請確認 Google 登入狀態及最新 Firestore Rules／App Check 設定。"
+        ? `${error.demoWorkoutTitle ? `測試紀錄「${error.demoWorkoutTitle}」：` : ""}Firebase 拒絕寫入（permission-denied）。請確認 Firestore Rules／App Check 設定。`
         : error?.message || "資料未能更新，請稍後重試。";
       showToast(payload.kind === "seed-demo-workouts" ? "測試資料載入失敗" : "操作失敗", message, "error");
       return;
