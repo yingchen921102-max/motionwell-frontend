@@ -7,7 +7,7 @@
     <meta name="description" content="動見 MotionWell，讓運動、飲食與每週進步都一目了然。" />
     <title>動見 MotionWell｜個人運動管理</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./styles.css?v=20261215-3" />
+    <link rel="stylesheet" href="./styles.css?v=20261215-4" />
     <script>
       window.__motionwellAppReady = false;
       (() => {
@@ -32,9 +32,9 @@
           panel.append(title, description, detail, reload);
           app.replaceChildren(panel);
         };
+        window.__showMotionwellStartupError = showStartupError;
         window.addEventListener("error", (event) => {
           if (event.target === window) showStartupError(event.message || "JavaScript 執行錯誤");
-          else if (event.target instanceof HTMLScriptElement) showStartupError("前端 JavaScript 模組無法載入，請檢查網路後重新整理。");
         }, true);
         window.addEventListener("unhandledrejection", (event) => {
           const reason = event.reason;
@@ -45,7 +45,12 @@
         }, 20000);
       })();
     </script>
-    <script type="module" src="./js/app.js?v=20261215-3"></script>
+    <script type="module">
+      import("./js/app.js?v=20261215-4").catch((error) => {
+        console.error("MotionWell app bootstrap failed", error);
+        window.__showMotionwellStartupError?.(`${error?.name || "Error"}: ${error?.message || String(error)}`);
+      });
+    </script>
   </head>
   <body>
     <div id="app" aria-live="polite"><main style="max-width:520px;margin:12vh auto;padding:28px;font:16px system-ui,sans-serif;color:#20352d">正在載入動見…</main></div>

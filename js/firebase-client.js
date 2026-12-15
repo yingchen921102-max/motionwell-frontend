@@ -3,7 +3,7 @@ import { getAuth } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth
 import { getFirestore } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-ai.js";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app-check.js";
-import { firebaseConfig, appCheckConfig } from "./firebase-config.js?v=20261215-3";
+import { firebaseConfig, appCheckConfig } from "./firebase-config.js?v=20261215-4";
 
 export const app = initializeApp(firebaseConfig);
 
