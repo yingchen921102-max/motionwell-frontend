@@ -45,7 +45,7 @@ GitHub Pages 正式網站使用已註冊的 reCAPTCHA Enterprise site key；不�
 
 ### 趨勢圖測試資料
 
-開啟 `https://yingchen921102-max.github.io/motionwell-frontend/?demoData=1&v=20261215-2#reports` 並登入後，可選擇加入 5 筆上週的虛構訓練紀錄，查看每週運動趨勢。資料會寫入目前登入者的 Firestore；要移除時，前往「訓練紀錄」搜尋「測試資料」並逐筆刪除。這個流程不會自動產生或覆寫 AI 週報。若頁面沒有新版，請使用此測試連結重新載入。
+開啟 `https://yingchen921102-max.github.io/motionwell-frontend/?demoData=1&v=20261215-3#reports` 並登入後，可選擇加入 5 筆上週的虛構訓練紀錄，查看每週運動趨勢。資料會寫入目前登入者的 Firestore；要移除時，前往「訓練紀錄」搜尋「測試資料」並逐筆刪除。這個流程不會自動產生或覆寫 AI 週報。若程式或登入服務無法啟動，頁面會顯示載入錯誤與重新整理連結。
 
 ## 程式結構
 

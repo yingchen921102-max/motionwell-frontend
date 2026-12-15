@@ -1,10 +1,10 @@
-import { repository, localDate, atLocalTime } from "./repository.js?v=20261215-2";
-import { firebaseAI, FirebaseAIError } from "./firebase-ai.js?v=20261215-2";
+import { repository, localDate, atLocalTime } from "./repository.js?v=20261215-3";
+import { firebaseAI, FirebaseAIError } from "./firebase-ai.js?v=20261215-3";
 import {
   ACTIVITY_LABELS, GOALS, STATUS_LABELS, WEEKDAY_NAMES, compareWeeks, formatDate, formatLongDate,
   formatNumber, formatTime, formatWeekRange, getGreeting, getTodayPlans, getWeekView, localDateKey,
   mealTotals, plansForWeek, startOfWeek, summarizeWeek, totalWorkoutSets, workoutsForWeek,
-} from "./logic.js";
+} from "./logic.js?v=20261215-3";
 
 const root = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
@@ -852,6 +852,7 @@ function init() {
     authLoadError = error;
     authReady = true;
     render();
+    window.__motionwellAppReady = true;
     if (!error && repository.isAuthenticated() && repository.getState().profile.setupComplete) checkReminders();
   });
   if (reminderTimer) window.clearInterval(reminderTimer);
