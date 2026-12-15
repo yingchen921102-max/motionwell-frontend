@@ -12,7 +12,7 @@ import {
   writeBatch,
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { GoogleAuthProvider, deleteUser, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { auth, db } from "./firebase-client.js?v=20261215-6";
+import { auth, db } from "./firebase-client.js?v=20261216-1";
 
 const nowIso = () => new Date().toISOString();
 const clone = (value) => structuredClone(value);

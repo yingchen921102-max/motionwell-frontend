@@ -83,11 +83,31 @@ test("adherence, points, tree and badges derive from sessions and goals, not cal
   assert.equal(result.allWorkoutDays, 5);
   assert.equal(result.totalGoalWeeks, 1);
   assert.equal(result.points, 70);
+  assert.equal(result.totalTrainingMinutes, 225);
   assert.equal(result.treeStage, "發芽");
+  assert.equal(result.treeNextThresholdMinutes, 300);
+  assert.equal(result.treeProgress, 69);
   assert.equal(result.streak, 0);
   assert.equal(result.badges.find((badge) => badge.name === "第一步").earned, true);
   assert.equal(result.badges.find((badge) => badge.name === "本週達標").earned, true);
   assert.equal(result.goalRate, 0);
+});
+
+test("habit tree stages depend on accumulated workout minutes, independently of points", () => {
+  const workouts = [workout(8, { durationMin: 30 }), workout(9, { durationMin: 30 })];
+  const lowTarget = analyzeData(state({ workouts, weeklyTargetSessions: 1 }), "week", 0, new Date(2026, 11, 10));
+  const highTarget = analyzeData(state({ workouts, weeklyTargetSessions: 7 }), "week", 0, new Date(2026, 11, 10));
+  assert.equal(lowTarget.points, 40);
+  assert.equal(highTarget.points, 20);
+  assert.equal(lowTarget.totalTrainingMinutes, 60);
+  assert.equal(lowTarget.treeStage, "發芽");
+  assert.equal(lowTarget.treeStage, highTarget.treeStage);
+  assert.equal(lowTarget.treeNextThresholdMinutes, 300);
+  assert.equal(lowTarget.treeProgress, 0);
+
+  const mature = analyzeData(state({ workouts: [workout(8, { durationMin: 1800 })] }), "week", 0, new Date(2026, 11, 10));
+  assert.equal(mature.treeStage, "成樹");
+  assert.equal(mature.treeProgress, 100);
 });
 
 test("a seven-day run earns the streak badge and current streak", () => {

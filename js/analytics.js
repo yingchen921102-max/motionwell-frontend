@@ -1,4 +1,4 @@
-import { localDateKey, mealTotals, startOfWeek } from "./logic.js?v=20261215-6";
+import { localDateKey, mealTotals, startOfWeek } from "./logic.js?v=20261216-1";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MUSCLE_RULES = [
@@ -262,9 +262,11 @@ export function analyzeData(state, period = "week", offset = 0, now = new Date()
   ];
   const points = allWorkoutDays * 10 + totalGoalWeeks * 20;
   const treeStages = ["種子", "發芽", "幼苗", "小樹", "成樹"];
-  const treeThresholds = [0, 1, 2, 4, 8];
-  let treeStageIndex = treeThresholds.reduce((stage, threshold, index) => totalGoalWeeks >= threshold ? index : stage, 0);
-  const nextThreshold = treeThresholds[Math.min(treeStageIndex + 1, treeThresholds.length - 1)];
+  const treeThresholdsMinutes = [0, 60, 300, 900, 1800];
+  const totalTrainingMinutes = (state.workouts || []).reduce((sum, item) => sum + Math.max(0, Number(item.durationMin) || 0), 0);
+  const treeStageIndex = treeThresholdsMinutes.reduce((stage, threshold, index) => totalTrainingMinutes >= threshold ? index : stage, 0);
+  const currentTreeThreshold = treeThresholdsMinutes[treeStageIndex];
+  const nextTreeThreshold = treeThresholdsMinutes[Math.min(treeStageIndex + 1, treeThresholdsMinutes.length - 1)];
   return {
     bounds, workouts, meals, buckets, nutrition, mealDays, macroKcal,
     macroShares: macroKcalTotal ? Object.fromEntries(Object.entries(macroKcal).map(([key, value]) => [key, Math.round(value / macroKcalTotal * 100)])) : null,
@@ -274,9 +276,12 @@ export function analyzeData(state, period = "week", offset = 0, now = new Date()
     heartRateCoverage: cardio.length ? heartRateRecords.length / cardio.length : 0,
     dailyMealWorkoutCorrelation: correlation(pairs), pairedDays: pairs.length,
     weeklyProgress, goalRate, currentWorkoutDays, streak, allWorkoutDays,
-    points, totalGoalWeeks, treeStage: treeStages[treeStageIndex], treeStageIndex,
+    points, totalGoalWeeks, totalTrainingMinutes,
+    treeStage: treeStages[treeStageIndex], treeStageIndex,
     treeNextStage: treeStages[Math.min(treeStageIndex + 1, treeStages.length - 1)],
-    treeProgress: nextThreshold === treeThresholds[treeStageIndex] ? 100 : Math.min(100, Math.round((totalGoalWeeks - treeThresholds[treeStageIndex]) / (nextThreshold - treeThresholds[treeStageIndex]) * 100)),
+    treeCurrentThresholdMinutes: currentTreeThreshold,
+    treeNextThresholdMinutes: nextTreeThreshold,
+    treeProgress: nextTreeThreshold === currentTreeThreshold ? 100 : Math.min(100, Math.round((totalTrainingMinutes - currentTreeThreshold) / (nextTreeThreshold - currentTreeThreshold) * 100)),
     badges: badgeChecks,
   };
 }

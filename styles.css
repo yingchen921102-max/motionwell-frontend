@@ -509,6 +509,7 @@ h1 { margin-bottom: 6px; color: var(--ink); font-size: clamp(25px, 2.2vw, 34px);
 .tree-card h3 { margin:0; color:var(--green-900); font-size:18px; }
 .tree-card p { margin:4px 0 9px; color:var(--muted); font-size:10px; }
 .tree-card .analysis-track { max-width:250px; }
+.tree-progress-label { display:block; margin-top:5px; color:var(--muted); font-size:9px; }
 .points-card { align-items:flex-start; flex-direction:column; justify-content:center; gap:7px; background:#fbf7ed; border-color:#f1ead6; }
 .points-card > strong { color:#815e1f; font-size:26px; }
 .points-card > strong small { font-size:12px; font-weight:600; }
