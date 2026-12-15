@@ -43,6 +43,10 @@ GitHub Pages 正式網站使用已註冊的 reCAPTCHA Enterprise site key；不�
 - AI 同意撤回、個人資料匯出、Google 重新驗證及二次確認後刪除 Firebase 帳戶與個人資料、登出
 - 手機與桌面 RWD、欄位驗證、錯誤回饋
 
+### 趨勢圖測試資料
+
+開啟 `https://yingchen921102-max.github.io/motionwell-frontend/?demoData=1#reports` 並登入後，可選擇加入 5 筆上週的虛構訓練紀錄，查看每週運動趨勢。資料會寫入目前登入者的 Firestore；要移除時，前往「訓練紀錄」搜尋「測試資料」並逐筆刪除。這個流程不會自動產生或覆寫 AI 週報。
+
 ## 程式結構
 
 - `js/app.js`：介面呈現、導覽與表單流程

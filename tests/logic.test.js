@@ -39,6 +39,28 @@ test("weekly summary totals workouts, minutes and available heart rates", () => 
   assert.equal(summary.days.find((day) => day.key === "2026-12-10").minutes, 30);
 });
 
+test("five demo workouts produce the expected weekly trend bars and summary", () => {
+  const dates = [1, 2, 3, 5, 6].map((day) => {
+    const date = new Date(monday);
+    date.setDate(date.getDate() + day);
+    return date;
+  });
+  const workouts = [45, 30, 60, 35, 40].map((durationMin, index) => ({
+    id: `demo-${index + 1}`,
+    activityType: index === 3 ? "cardio" : "strength",
+    performedAt: dates[index].toISOString(),
+    durationMin,
+    avgHeartRateBpm: [126, 118, 138, 151, 132][index],
+  }));
+  const summary = summarizeWeek({ profile: { weeklyTargetSessions: 4 }, plans: [], workouts }, getWeekView(0, monday));
+  assert.equal(summary.activityCount, 5);
+  assert.equal(summary.totalMinutes, 210);
+  assert.equal(summary.avgHeartRateBpm, 133);
+  assert.equal(summary.cardioMinutes, 35);
+  assert.equal(summary.strengthSessions, 4);
+  assert.deepEqual(summary.days.map((day) => day.minutes), [0, 45, 30, 60, 0, 35, 40]);
+});
+
 test("strength-set and meal nutrition totals are calculated", () => {
   const workout = { exercises: [{ sets: [{}, {}] }, { sets: [{}] }] };
   assert.equal(totalWorkoutSets(workout), 3);

@@ -316,6 +316,58 @@ export const repository = {
     return clone(saved);
   },
 
+  async seedDemoWorkouts() {
+    const owner = requireSignedIn();
+    const weekStart = new Date();
+    weekStart.setHours(0, 0, 0, 0);
+    weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7) - 7);
+    const examples = [
+      { day: 1, title: "測試資料｜上肢", activityType: "strength", durationMin: 45, avgHeartRateBpm: 126, exercises: [{ name: "槓鈴臥推", sets: [{ reps: 10, weightKg: 30 }, { reps: 10, weightKg: 32.5 }, { reps: 8, weightKg: 35 }] }, { name: "坐姿划船", sets: [{ reps: 12, weightKg: 25 }, { reps: 12, weightKg: 27.5 }, { reps: 10, weightKg: 30 }] }] },
+      { day: 2, title: "測試資料｜核心", activityType: "strength", durationMin: 30, avgHeartRateBpm: 118, exercises: [{ name: "捲腹", sets: [{ reps: 15, weightKg: 0 }, { reps: 15, weightKg: 0 }, { reps: 12, weightKg: 0 }] }, { name: "滑輪捲腹", sets: [{ reps: 15, weightKg: 12.5 }, { reps: 15, weightKg: 15 }, { reps: 12, weightKg: 17.5 }] }] },
+      { day: 3, title: "測試資料｜下肢", activityType: "strength", durationMin: 60, avgHeartRateBpm: 138, exercises: [{ name: "深蹲", sets: [{ reps: 10, weightKg: 40 }, { reps: 8, weightKg: 45 }, { reps: 8, weightKg: 50 }] }, { name: "腿推機", sets: [{ reps: 12, weightKg: 80 }, { reps: 12, weightKg: 90 }, { reps: 10, weightKg: 100 }] }] },
+      { day: 5, title: "測試資料｜慢跑", activityType: "cardio", durationMin: 35, distanceKm: 4.2, avgHeartRateBpm: 151, exercises: [] },
+      { day: 6, title: "測試資料｜全身", activityType: "strength", durationMin: 40, avgHeartRateBpm: 132, exercises: [{ name: "臀推", sets: [{ reps: 12, weightKg: 40 }, { reps: 10, weightKg: 50 }, { reps: 10, weightKg: 55 }] }, { name: "高位下拉", sets: [{ reps: 12, weightKg: 30 }, { reps: 10, weightKg: 35 }, { reps: 10, weightKg: 40 }] }] },
+    ];
+    const planned = examples.map((example, index) => {
+      const date = new Date(weekStart);
+      date.setDate(date.getDate() + example.day);
+      const id = `mw-demo-${localDate(weekStart)}-${index + 1}`;
+      const input = {
+        id,
+        planId: null,
+        activityType: example.activityType,
+        title: example.title,
+        performedAt: atLocalTime(date, example.day === 5 ? 7 : 18, 0),
+        durationMin: example.durationMin,
+        distanceKm: example.distanceKm ?? null,
+        avgHeartRateBpm: example.avgHeartRateBpm,
+        notes: "MotionWell 虛構測試資料；可在訓練紀錄搜尋「測試資料」後刪除。",
+        exercises: example.exercises.map((exercise) => ({
+          name: exercise.name,
+          sets: exercise.sets.map((set, setIndex) => ({ setNo: setIndex + 1, ...set })),
+        })),
+      };
+      return { id, input, data: normalizeWorkout(input, null) };
+    });
+    const knownIds = new Set(state.workouts.map((workout) => workout.id));
+    const missing = planned.filter((item) => !knownIds.has(item.id));
+    if (!missing.length) return { added: 0, weekStart: localDate(weekStart) };
+
+    const batch = writeBatch(db);
+    missing.forEach(({ id, data }) => batch.set(doc(db, "users", owner, "workouts", id), data));
+    await batch.commit();
+    const saved = missing.map(({ id, input, data }) => ({
+      ...input,
+      ...data,
+      id,
+      performedAt: asIso(data.performedAt),
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    }));
+    state.workouts = [...state.workouts, ...saved].sort((a, b) => new Date(b.performedAt) - new Date(a.performedAt));
+    return { added: saved.length, weekStart: localDate(weekStart) };
+  },
+
   async deleteWorkout(id) {
     const owner = requireSignedIn();
     const workout = state.workouts.find((item) => item.id === id);
