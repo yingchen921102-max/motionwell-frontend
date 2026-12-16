@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeData, formatPeriod, periodBounds } from "../js/analytics.js";
+import { analyzeData, buildNutritionAISummary, calculateEnergyProfile, formatPeriod, periodBounds, summarizeNutrition } from "../js/analytics.js";
 
 function meal(date, hour, calories, protein = 20, carbs = 30, fat = 10) {
   return {
@@ -22,8 +22,8 @@ function workout(date, { name = "槓鈴臥推", reps = 10, weightKg = 20, durati
   };
 }
 
-function state({ workouts = [], meals = [], weeklyTargetSessions = 3, createdAt = "2026-11-30T00:00:00.000Z" } = {}) {
-  return { profile: { weeklyTargetSessions, createdAt }, workouts, meals };
+function state({ workouts = [], meals = [], mealDayStatuses = [], weeklyTargetSessions = 3, createdAt = "2026-11-30T00:00:00.000Z" } = {}) {
+  return { profile: { weeklyTargetSessions, createdAt }, workouts, meals, mealDayStatuses };
 }
 
 test("week, month, and year periods produce correct boundaries and labels", () => {
@@ -38,7 +38,7 @@ test("week, month, and year periods produce correct boundaries and labels", () =
   assert.equal(formatPeriod(year), "2025 年");
 });
 
-test("meal macros, timing, daily average and lifting volume use recorded values", () => {
+test("meal nutrition totals and lifting volume use recorded values without time-of-day analysis", () => {
   const data = state({
     workouts: [workout(8, { name: "槓鈴臥推", reps: 8, weightKg: 30 }), workout(9, { name: "深蹲", reps: 10, weightKg: 40 }), workout(10, { activityType: "cardio", avgHeartRateBpm: 150 })],
     meals: [meal(8, 8, 600, 30, 50, 20), meal(8, 12, 400, 20, 40, 10), meal(9, 19, 500, 25, 50, 15)],
@@ -47,9 +47,7 @@ test("meal macros, timing, daily average and lifting volume use recorded values"
   assert.equal(result.nutrition.caloriesKcal, 1500);
   assert.equal(result.mealDays, 2);
   assert.equal(result.nutrition.proteinG, 75);
-  assert.equal(result.mealTiming.breakfast, 1);
-  assert.equal(result.mealTiming.lunch, 1);
-  assert.equal(result.mealTiming.dinner, 1);
+  assert.equal("mealTiming" in result, false);
   assert.equal(result.strengthVolume, 640);
   assert.equal(result.setCount, 2);
   assert.equal(result.repCount, 18);
@@ -77,12 +75,11 @@ test("meal versus same-day lifting correlation is withheld until five paired day
   assert.ok(Math.abs(paired.dailyMealWorkoutCorrelation - 1) < 1e-12);
 });
 
-test("adherence, points, tree and badges derive from sessions and goals, not calories", () => {
+test("adherence, minute-based tree and badges derive from sessions, not calories", () => {
   const workouts = [7, 8, 9, 10, 11].map((date) => workout(date));
   const result = analyzeData(state({ workouts, weeklyTargetSessions: 3, createdAt: "2026-11-23T00:00:00.000Z" }), "week", 0, new Date(2026, 11, 13, 12));
   assert.equal(result.allWorkoutDays, 5);
-  assert.equal(result.totalGoalWeeks, 1);
-  assert.equal(result.points, 70);
+  assert.equal("points" in result, false);
   assert.equal(result.totalTrainingMinutes, 225);
   assert.equal(result.treeStage, "發芽");
   assert.equal(result.treeNextThresholdMinutes, 300);
@@ -93,21 +90,47 @@ test("adherence, points, tree and badges derive from sessions and goals, not cal
   assert.equal(result.goalRate, 0);
 });
 
-test("habit tree stages depend on accumulated workout minutes, independently of points", () => {
+test("habit tree stages depend on accumulated workout minutes", () => {
   const workouts = [workout(8, { durationMin: 30 }), workout(9, { durationMin: 30 })];
-  const lowTarget = analyzeData(state({ workouts, weeklyTargetSessions: 1 }), "week", 0, new Date(2026, 11, 10));
-  const highTarget = analyzeData(state({ workouts, weeklyTargetSessions: 7 }), "week", 0, new Date(2026, 11, 10));
-  assert.equal(lowTarget.points, 40);
-  assert.equal(highTarget.points, 20);
-  assert.equal(lowTarget.totalTrainingMinutes, 60);
-  assert.equal(lowTarget.treeStage, "發芽");
-  assert.equal(lowTarget.treeStage, highTarget.treeStage);
-  assert.equal(lowTarget.treeNextThresholdMinutes, 300);
-  assert.equal(lowTarget.treeProgress, 0);
+  const result = analyzeData(state({ workouts }), "week", 0, new Date(2026, 11, 10));
+  assert.equal(result.totalTrainingMinutes, 60);
+  assert.equal(result.treeStage, "發芽");
+  assert.equal(result.treeNextThresholdMinutes, 300);
+  assert.equal(result.treeProgress, 0);
 
   const mature = analyzeData(state({ workouts: [workout(8, { durationMin: 1800 })] }), "week", 0, new Date(2026, 11, 10));
-  assert.equal(mature.treeStage, "成樹");
+  assert.equal(mature.treeStage, "開花結果");
   assert.equal(mature.treeProgress, 100);
+});
+
+test("BMR and TDEE use the selected coefficient and activity factor", () => {
+  const energy = calculateEnergyProfile({ ageYears: 30, heightCm: 165, currentWeightKg: 60, energyFormulaCoefficient: "female", activityLevel: "moderate" });
+  assert.equal(energy.bmrKcal, 1320);
+  assert.equal(energy.tdeeKcal, 2046);
+  assert.equal(calculateEnergyProfile({ ageYears: 30 }).missing, true);
+});
+
+test("nutrition judgment only uses user-confirmed complete days", () => {
+  const meals = [7, 8, 9, 10, 11].map((day) => meal(day, 12, 1800, 90, 210, 50));
+  const statuses = [7, 8, 9, 10, 11].map((day) => ({ dateKey: `2026-12-${String(day).padStart(2, "0")}`, complete: true }));
+  const data = state({
+    meals,
+    mealDayStatuses: statuses,
+    workouts: [workout(7, { durationMin: 45 }), workout(9, { durationMin: 50 })],
+  });
+  data.profile = { ...data.profile, ageYears: 30, heightCm: 165, currentWeightKg: 60, energyFormulaCoefficient: "female", activityLevel: "moderate" };
+  const summary = summarizeNutrition(data, "week", 0, new Date(2026, 11, 12));
+  assert.equal(summary.completeDayCount, 5);
+  assert.equal(summary.averageCompleteKcal, 1800);
+  assert.equal(summary.comparison, "below_reference");
+  assert.equal(summary.trainingMinutes, 95);
+  const payload = buildNutritionAISummary(summary, "week");
+  assert.equal(payload.completeDays, 5);
+  assert.equal(payload.tdeeKcal, 2046);
+
+  const incomplete = summarizeNutrition(state({ meals }), "week", 0, new Date(2026, 11, 12));
+  assert.equal(incomplete.comparison, "insufficient");
+  assert.equal(incomplete.averageCompleteKcal, null);
 });
 
 test("a seven-day run earns the streak badge and current streak", () => {

@@ -545,3 +545,173 @@ h1 { margin-bottom: 6px; color: var(--ink); font-size: clamp(25px, 2.2vw, 34px);
   .tree-illustration { width:52px; height:52px; font-size:30px; }
   .analysis-chart-col small { font-size:8px; }
 }
+
+/* Nature-led habit garden and nutrition insight */
+.nutrition-insight { background:#fffef9; border-top:3px solid #c58f55; }
+.nutrition-reference { display:grid; grid-template-columns:1fr 1fr; gap:10px 18px; margin:17px 0; padding:15px 0; border-top:1px solid #ebe5d7; border-bottom:1px solid #ebe5d7; }
+.nutrition-reference div span,.nutrition-reference div strong { display:block; }
+.nutrition-reference div span { color:var(--muted); font-size:10px; }
+.nutrition-reference div strong { margin-top:4px; color:#344b3e; font-size:14px; }
+.nutrition-reference a { grid-column:1/-1; color:#816044; font-size:11px; font-weight:700; text-decoration:none; }
+.nutrition-complete-control { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 12px; background:#f5f3e8; border-radius:9px; }
+.nutrition-complete-control span,.nutrition-summary-action span { color:#6e7164; font-size:10px; line-height:1.65; }
+.nutrition-summary-action { display:flex; align-items:center; gap:12px; margin-top:13px; }
+.nutrition-ai-result { margin-top:13px; padding:13px 15px; background:#eef4e8; border-left:3px solid #7d9c64; }
+.nutrition-ai-result strong { font-size:12px; }
+.nutrition-ai-result p { margin:6px 0; color:#415545; font-size:12px; line-height:1.8; }
+.nutrition-ai-result small { color:var(--muted); font-size:9px; }
+.energy-profile-fields { margin-top:20px; padding-top:17px; border-top:1px solid var(--line); }
+.energy-profile-heading { display:flex; flex-direction:column; gap:3px; margin-bottom:12px; }
+.energy-profile-heading strong { font-size:13px; }
+.energy-profile-heading span { color:var(--muted); font-size:10px; }
+.garden-feature { margin-top:17px; overflow:hidden; border:1px solid #e2e5d5; background:#fffdf7; }
+.garden-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; padding:7px 5px 20px; }
+.garden-heading h2 { margin:0 0 5px; color:#394d3b; font-family:Georgia,"Noto Serif TC",serif; font-size:22px; }
+.garden-heading p { margin:0; color:#767d6d; font-size:11px; }
+.garden-total { display:flex; flex-direction:column; align-items:flex-end; color:#75816d; font-size:10px; }
+.garden-total strong { color:#526d4d; font-family:Georgia,serif; font-size:27px; line-height:1.15; }
+.garden-layout { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(240px,.8fr); gap:18px; }
+.garden-scene { position:relative; min-height:365px; overflow:hidden; isolation:isolate; background:linear-gradient(#e8efe0 0%,#f3e9d3 100%); border:1px solid #d8dfcd; border-radius:3px; cursor:crosshair; }
+.garden-scene::after { position:absolute; z-index:0; right:-8%; bottom:0; left:-8%; height:28%; background:#d1bc8e; border-radius:50% 50% 0 0 / 25% 25% 0 0; content:""; }
+.garden-sun { position:absolute; top:34px; right:48px; width:45px; height:45px; background:#e9b86e; border-radius:50%; box-shadow:0 0 0 12px #e9b86e22,0 0 0 25px #e9b86e12; }
+.garden-hill { position:absolute; z-index:0; bottom:18%; width:75%; height:28%; background:#c9d3ae; border-radius:50%; }
+.hill-back { left:-18%; }
+.hill-front { right:-24%; bottom:14%; width:86%; height:25%; background:#b5c396; }
+.garden-ground { position:absolute; z-index:1; bottom:0; left:0; width:100%; height:19%; background:linear-gradient(#b9a477,#9e8e67); }
+.habit-tree { position:absolute; z-index:2; left:50%; bottom:12%; width:220px; height:270px; transform:translateX(-50%); transition:height .8s ease,width .8s ease; pointer-events:none; }
+.tree-crown { position:absolute; z-index:2; top:0; left:50%; width:190px; height:190px; transform:translateX(-50%); transition:all .8s ease; }
+.tree-seed,.tree-sprout { position:absolute; z-index:3; left:50%; display:none; line-height:1; transform:translateX(-50%); filter:drop-shadow(0 3px 2px #3b34252e); }
+.tree-seed { bottom:2px; font-size:42px; animation:seed-pop .9s ease both; }
+.tree-sprout { bottom:31px; font-size:43px; animation:seed-pop .9s ease both; }
+.stage-0 .tree-seed,.stage-1 .tree-sprout { display:block; }
+.habit-leaf { position:absolute; left:var(--leaf-x); top:var(--leaf-y); width:clamp(23px,3.1vw,37px); height:clamp(25px,3.4vw,40px); background:#65865a; border:2px solid #55764d; border-radius:62% 42% 59% 40%; box-shadow:inset -5px -4px #4b6a4720; transform:rotate(calc(var(--leaf-x) - 40%)); opacity:0; animation:leaf-appear .65s ease calc(var(--leaf-delay)) forwards; }
+.stage-0 .habit-leaf { opacity:0; animation:none; }
+.stage-1 .habit-leaf:nth-child(-n+10) { opacity:1; }
+.stage-2 .habit-leaf,.stage-3 .habit-leaf,.stage-4 .habit-leaf { opacity:1; }
+.stage-2 .tree-crown { transform:translateX(-50%) scale(1.08); }
+.stage-3 .tree-crown,.stage-4 .tree-crown { transform:translateX(-50%) scale(1.2); }
+.stage-4 .habit-leaf:nth-child(3n) { background:#779354; }
+.tree-trunk { position:absolute; z-index:1; bottom:0; left:50%; width:32px; height:145px; background:linear-gradient(90deg,#775b3d,#a27c51 48%,#72543a); border-radius:48% 48% 12% 12%; transform:translateX(-50%); transform-origin:bottom; transition:height .8s ease; }
+.tree-trunk::before,.tree-trunk::after { position:absolute; bottom:62%; width:15px; height:66px; background:#8c6946; border-radius:50% 50% 0 0; content:""; }
+.tree-trunk::before { left:-9px; transform:rotate(-32deg); transform-origin:bottom; }
+.tree-trunk::after { right:-9px; transform:rotate(32deg); transform-origin:bottom; }
+.stage-0 .tree-trunk { height:20px; width:24px; border-radius:50%; }
+.stage-1 .tree-trunk { height:60px; }
+.stage-2 .tree-trunk { height:98px; }
+.stage-3 .tree-trunk,.stage-4 .tree-trunk { height:145px; }
+.tree-roots { position:absolute; bottom:-5px; left:50%; width:82px; height:18px; border-bottom:9px solid #795b3d; border-radius:50%; transform:translateX(-50%); }
+.tree-fruit { position:absolute; right:28%; bottom:30%; display:none; color:#d4774d; font-size:23px; }
+.stage-4 .tree-fruit { display:block; animation:leaf-appear .8s ease both; }
+.garden-scene-item { position:absolute; z-index:5; display:grid; width:44px; height:44px; padding:0; place-items:center; background:#fff8; border:1px solid #fff9; border-radius:50%; font-size:28px; cursor:grab; touch-action:none; user-select:none; box-shadow:0 4px 11px #39483120; }
+.garden-scene-item:active { cursor:grabbing; }
+.garden-stage-caption { position:absolute; z-index:6; top:15px; left:16px; display:flex; flex-direction:column; gap:2px; color:#55654c; }
+.garden-stage-caption strong { font-family:Georgia,"Noto Serif TC",serif; font-size:15px; }
+.garden-stage-caption span,.garden-placement-hint { color:#707a69; font-size:9px; }
+.garden-placement-hint { position:absolute; z-index:6; bottom:9px; left:12px; padding:4px 7px; background:#fff9; border-radius:4px; }
+.garden-scene-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:9px; color:var(--muted); font-size:9px; }
+.garden-side { display:flex; max-height:430px; flex-direction:column; gap:12px; }
+.tree-progress-card { padding:14px 15px; background:#f2f3e7; border-left:3px solid #819569; }
+.tree-progress-card > strong { color:#4b6145; font-size:12px; }
+.tree-progress-heading { display:flex; align-items:center; justify-content:space-between; color:#4b6145; font-size:12px; }
+.tree-progress-heading strong:last-child { font-family:Impact,"Arial Narrow",sans-serif; font-size:16px; }
+.tree-progress-track { height:9px; margin-top:9px; overflow:hidden; background:#dfddce; border:1px solid #d4d1c1; }
+.tree-progress-track span { display:block; height:100%; background:linear-gradient(90deg,#69865b,#a7a85f); transition:width .6s ease; }
+.tree-progress-card > small { color:#777d6e; font-size:9px; }
+.tree-stage-list { display:grid; grid-template-columns:1fr 1fr; gap:5px; margin:10px 0; color:#92978a; font-size:9px; }
+.tree-stage-list .stage-reached { color:#51734d; font-weight:700; }
+.garden-events { display:grid; gap:7px; }
+.garden-event { padding:9px 11px; background:#f7f0e3; border-left:2px solid #c6a06a; }
+.garden-event strong,.garden-event small { display:block; }
+.garden-event strong { color:#66553a; font-size:10px; }
+.garden-event small { margin-top:3px; color:#81765f; font-size:9px; line-height:1.5; }
+.decoration-list { display:grid; gap:6px; overflow:auto; padding:1px 4px 4px 1px; }
+.decoration-heading { display:flex; align-items:center; justify-content:space-between; padding:4px 2px 0; color:#142d40; }
+.decoration-heading strong { font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+.decoration-heading span { color:#6b7475; font-size:9px; }
+.decoration-row { display:flex; min-height:49px; align-items:center; gap:9px; padding:6px 7px; background:#fff; border-bottom:1px solid #eae9dc; }
+.decoration-symbol { display:grid; width:31px; height:31px; flex:none; place-items:center; background:#f1eee3; font-size:20px; }
+.decoration-info { display:flex; min-width:0; flex:1; flex-direction:column; }
+.decoration-info strong { color:#46543f; font-size:10px; }
+.decoration-info small,.decoration-locked { color:#858679; font-size:8px; }
+.decoration-locked { text-align:right; }
+@keyframes leaf-appear { from { opacity:0; transform:scale(.4) rotate(-20deg); } to { opacity:1; transform:scale(1) rotate(0); } }
+@keyframes seed-pop { from { opacity:0; transform:translate(-50%,7px) scale(.65); } to { opacity:1; transform:translate(-50%,0) scale(1); } }
+@media (max-width:760px) { .garden-layout { grid-template-columns:1fr; } .garden-side { max-height:none; } .decoration-list { grid-template-columns:1fr 1fr; overflow:visible; } .garden-scene { min-height:320px; } }
+@media (max-width:480px) { .garden-heading { align-items:flex-start; } .garden-heading h2 { font-size:19px; } .garden-heading p { max-width:245px; } .garden-scene { min-height:290px; } .habit-tree { transform:translateX(-50%) scale(.84); transform-origin:bottom center; } .decoration-list { grid-template-columns:1fr; } .nutrition-reference { grid-template-columns:1fr; } .nutrition-complete-control,.nutrition-summary-action { align-items:flex-start; flex-direction:column; } }
+
+/* MotionWell review: American training journal / locker-room scoreboard */
+.reports-page { --ink:#142d40; --ink-2:#29475b; --green-900:#142d40; --green-800:#1e4159; --green-700:#c64d32; --green-100:#f5e6dd; --lime:#e6a23c; --line:#d8d4ca; --canvas:#f4f0e7; --shadow:none; }
+.reports-page .page-head { position:relative; padding-bottom:14px; border-bottom:4px solid #142d40; }
+.reports-page .page-head::after { position:absolute; right:0; bottom:-4px; width:72px; height:4px; background:#cf4f31; content:""; }
+.reports-page .eyebrow { color:#c64d32; font-weight:900; letter-spacing:.18em; }
+.reports-page h1,.reports-page h2,.reports-page h3 { font-family:"Arial Narrow","Franklin Gothic Medium",Impact,"Microsoft JhengHei",sans-serif; font-stretch:condensed; letter-spacing:.015em; text-transform:uppercase; }
+.reports-page h1 { font-size:clamp(30px,3vw,42px); }
+.reports-page .page-subtitle { color:#5c6770; }
+.reports-page .btn { border-radius:5px; border:2px solid #142d40; color:#142d40; font-weight:800; text-transform:uppercase; }
+.reports-page .btn-primary { color:#fff; background:#c64d32; border-color:#c64d32; }
+.reports-page .btn-primary:hover { background:#a93b26; border-color:#a93b26; }
+.reports-page .period-tabs { border:1px solid #c9c4b8; border-radius:4px; background:#e9e4d9; }
+.reports-page .period-tab,.reports-page .period-tab.active { border-radius:3px; }
+.reports-page .period-tab.active { color:#fff; background:#142d40; box-shadow:none; }
+.reports-page .report-hero { padding:25px 27px; color:#fff; background:#142d40; border:0; border-radius:4px; box-shadow:inset 8px 0 #c64d32; }
+.reports-page .report-hero::after { top:-55px; right:20px; width:210px; height:210px; border:10px solid #ffffff12; border-radius:0; box-shadow:0 0 0 18px #ffffff08; transform:rotate(45deg); }
+.reports-page .report-hero .eyebrow { color:#f0ad54; }
+.reports-page .report-hero h2 { font-size:30px; }
+.reports-page .report-stat { background:#203d52; border:1px solid #567082; border-radius:3px; }
+.reports-page .report-stat strong { font-family:Impact,"Arial Narrow",sans-serif; font-size:27px; letter-spacing:.02em; }
+.reports-page .card { border:1px solid #d6d1c5; border-radius:4px; box-shadow:0 3px 0 #ded9ce; }
+.reports-page .analysis-chart-track > span { background:#c64d32; border-radius:2px 2px 0 0; }
+.reports-page .analysis-track { height:9px; background:#e5e0d6; border-radius:2px; }
+.reports-page .analysis-track > span { background:#c64d32; border-radius:2px; }
+.reports-page .analysis-track > span.macro-protein { background:#c64d32; }
+.reports-page .analysis-track > span.macro-carbs { background:#e6a23c; }
+.reports-page .analysis-track > span.macro-fat { background:#547c92; }
+.reports-page .tag { border-radius:3px; font-weight:800; letter-spacing:.02em; }
+.reports-page .nutrition-insight { border-top:4px solid #e6a23c; background:#fffdf8; }
+.reports-page .analysis-game { border-top:4px solid #c64d32; }
+.reports-page .garden-feature { margin-top:18px; padding:19px; border:2px solid #142d40; border-top:7px solid #c64d32; background:#fffdf8; box-shadow:0 4px 0 #d8d2c4; scroll-margin-top:95px; }
+.reports-page .garden-heading { align-items:center; padding:0 0 15px; border-bottom:1px solid #d7d1c3; }
+.reports-page .garden-heading h2 { margin:0; color:#142d40; font-size:25px; }
+.reports-page .garden-heading .eyebrow { margin-bottom:4px; }
+.reports-page .garden-heading p { color:#58636b; }
+.reports-page .garden-total { padding:7px 11px; color:#fff; background:#142d40; border-left:4px solid #e6a23c; }
+.reports-page .garden-total strong { color:#fff; font-family:Impact,"Arial Narrow",sans-serif; font-size:30px; }
+.reports-page .garden-scene { border:2px solid #142d40; border-radius:2px; }
+.reports-page .garden-stage-caption { padding:6px 8px; color:#fff; background:#142d40; }
+.reports-page .garden-stage-caption span { color:#e6c99e; }
+.reports-page .garden-placement-hint { color:#142d40; font-weight:800; }
+.reports-page .tree-progress-card { background:#f2ecdd; border-left-color:#c64d32; }
+.reports-page .decoration-row { border-bottom:1px solid #d8d4ca; }
+.reports-page .decoration-symbol { background:#f1e9d8; border:1px solid #ded5c3; }
+.reports-page .muscle-balance-card { border-top:4px solid #c64d32; }
+.reports-page .muscle-map { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(210px,.95fr); gap:18px; align-items:center; margin-top:15px; padding:14px; background:#f4f0e7; border:1px solid #ded8cb; }
+.reports-page .muscle-figures { display:flex; justify-content:center; gap:8px; }
+.reports-page .muscle-figure { width:min(46%,165px); margin:0; text-align:center; }
+.reports-page .muscle-figure figcaption { display:flex; justify-content:center; gap:7px; align-items:baseline; color:#68747b; font-size:9px; }
+.reports-page .muscle-figure figcaption strong { color:#142d40; font-family:Impact,"Arial Narrow",sans-serif; font-size:13px; letter-spacing:.1em; }
+.reports-page .muscle-figure svg { width:100%; height:auto; margin:3px auto 0; overflow:visible; }
+.reports-page .figure-base { fill:#d9d5c9; stroke:#142d40; stroke-width:2; stroke-linejoin:round; }
+.reports-page .muscle-zone { fill:#c8c3b7; stroke:#fffdf8; stroke-width:2; transition:fill .25s ease; }
+.reports-page .muscle-zone.level-1 { fill:#f0c77a; }
+.reports-page .muscle-zone.level-2 { fill:#e99a50; }
+.reports-page .muscle-zone.level-3 { fill:#d9693e; }
+.reports-page .muscle-zone.level-4 { fill:#b7392a; }
+.reports-page .muscle-legend { padding:12px; background:#fffdf8; border-left:3px solid #142d40; }
+.reports-page .muscle-legend-title { display:flex; flex-direction:column; gap:2px; margin-bottom:8px; }
+.reports-page .muscle-legend-title strong { color:#142d40; font-size:12px; }
+.reports-page .muscle-legend-title span,.reports-page .muscle-map-note { color:#7c817d; font-size:9px; }
+.reports-page .muscle-legend-row { display:grid; grid-template-columns:13px 1fr auto; gap:8px; align-items:center; min-height:28px; border-top:1px solid #eee9df; color:#46545c; font-size:10px; }
+.reports-page .muscle-legend-row strong { color:#142d40; font-family:Impact,"Arial Narrow",sans-serif; font-size:14px; }
+.reports-page .muscle-legend-row small { font-family:inherit; font-size:8px; font-weight:400; }
+.reports-page .muscle-swatch { width:12px; height:12px; background:#c8c3b7; }
+.reports-page .muscle-swatch.level-1 { background:#f0c77a; }
+.reports-page .muscle-swatch.level-2 { background:#e99a50; }
+.reports-page .muscle-swatch.level-3 { background:#d9693e; }
+.reports-page .muscle-swatch.level-4 { background:#b7392a; }
+.reports-page .muscle-map-note { display:block; margin-top:9px; line-height:1.6; }
+.reports-page .muscle-map-empty { color:#7c817d; font-size:10px; line-height:1.7; }
+.reports-page .muscle-details { margin-top:12px; border-top:1px solid #ded8cb; }
+.reports-page .muscle-details summary { padding:10px 0 2px; color:#c64d32; font-size:10px; font-weight:800; cursor:pointer; }
+.reports-page .muscle-details .analysis-timing-row { grid-template-columns:86px minmax(45px,1fr) auto; }
+@media (max-width:760px) { .reports-page .muscle-map { grid-template-columns:1fr; } .reports-page .muscle-figures { gap:18px; } .reports-page .muscle-figure { width:min(42%,155px); } }
+@media (max-width:480px) { .reports-page .garden-feature { padding:13px; } .reports-page .garden-heading { align-items:flex-start; } .reports-page .garden-total { flex:none; } .reports-page .report-hero h2 { font-size:25px; } .reports-page .muscle-map { padding:9px; } }

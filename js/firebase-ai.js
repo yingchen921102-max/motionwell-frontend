@@ -1,4 +1,4 @@
-import { aiModel } from "./firebase-client.js?v=20261216-1";
+import { aiModel } from "./firebase-client.js?v=20261216-2";
 
 export class FirebaseAIError extends Error {
   constructor(message, code = "FIREBASE_AI_ERROR") {
@@ -97,5 +97,31 @@ export const firebaseAI = {
       modelId: "gemini-3.8-flash",
       generatedAt: new Date().toISOString(),
     };
+  },
+
+  async generateNutritionSummary(input) {
+    requireAI();
+    const safe = {
+      period: input.period === "day" ? "day" : "week",
+      completeDays: Math.max(0, Math.min(7, Number(input.completeDays || 0))),
+      requiredCompleteDays: Math.max(1, Math.min(7, Number(input.requiredCompleteDays || 1))),
+      totals: {
+        caloriesKcal: Math.max(0, Number(input.totals?.caloriesKcal || 0)),
+        proteinG: Math.max(0, Number(input.totals?.proteinG || 0)),
+        carbsG: Math.max(0, Number(input.totals?.carbsG || 0)),
+        fatG: Math.max(0, Number(input.totals?.fatG || 0)),
+      },
+      bmrKcal: input.bmrKcal == null ? null : Number(input.bmrKcal),
+      tdeeKcal: input.tdeeKcal == null ? null : Number(input.tdeeKcal),
+      averageIntakeKcalOnCompleteDays: input.averageIntakeKcalOnCompleteDays == null ? null : Number(input.averageIntakeKcalOnCompleteDays),
+      intakeComparison: ["below_reference", "near_reference", "above_reference"].includes(input.intakeComparison) ? input.intakeComparison : "insufficient",
+      trainingMinutes: Math.max(0, Number(input.trainingMinutes || 0)),
+      strengthVolumeKgReps: Math.max(0, Number(input.strengthVolumeKgReps || 0)),
+    };
+    const prompt = `你是健康習慣摘要助手。用繁體中文對使用者的${safe.period === "day" ? "今日" : "本週"}資料寫 2 至 4 句摘要。只描述提供的營養總量及訓練情境。BMR/TDEE 是估算值，不能診斷或保證攝取足以支撐訓練；若完整飲食記錄天數少於所需、沒有 TDEE 或 intakeComparison 為 insufficient，必須明確說「資料不足，尚不能判斷」，並說明缺少什麼。若 intakeComparison 是 below_reference，只能說記錄攝取低於估算需求參考範圍，不可下醫療結論或要求減重／增重。不要推測未提供的資料，不要給極端飲食或訓練建議。資料：${JSON.stringify(safe)}。只輸出摘要文字，不要 JSON。`;
+    const result = await aiModel.generateContent(prompt);
+    const summary = String(result.response.text() || "").trim();
+    if (!summary) throw new FirebaseAIError("AI 沒有產生可用摘要，請稍後重試。", "EMPTY_NUTRITION_SUMMARY");
+    return { summary: summary.slice(0, 800), modelId: "gemini-3.8-flash", generatedAt: new Date().toISOString() };
   },
 };

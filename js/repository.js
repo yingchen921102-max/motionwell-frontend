@@ -12,7 +12,7 @@ import {
   writeBatch,
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { GoogleAuthProvider, deleteUser, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { auth, db } from "./firebase-client.js?v=20261216-1";
+import { auth, db } from "./firebase-client.js?v=20261216-2";
 
 const nowIso = () => new Date().toISOString();
 const clone = (value) => structuredClone(value);
@@ -50,7 +50,7 @@ function asIso(value) {
 function toCache(docSnapshot) {
   const raw = docSnapshot.data();
   const result = { ...raw, id: docSnapshot.id };
-  ["scheduledAt", "performedAt", "mealAt", "weekStart", "weekEnd", "confirmedAt", "createdAt", "updatedAt", "generatedAt", "aiConsentAt"].forEach((key) => {
+  ["scheduledAt", "performedAt", "mealAt", "weekStart", "weekEnd", "confirmedAt", "createdAt", "updatedAt", "generatedAt", "aiConsentAt", "aiNutritionConsentAt", "unlockedAt"].forEach((key) => {
     if (key in result) result[key] = asIso(result[key]);
   });
   return result;
@@ -67,6 +67,12 @@ function emptyState(user = null) {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Taipei",
       setupComplete: false,
       aiConsentAt: null,
+      ageYears: null,
+      heightCm: null,
+      currentWeightKg: null,
+      energyFormulaCoefficient: null,
+      activityLevel: null,
+      aiNutritionConsentAt: null,
       createdAt: null,
       updatedAt: null,
     },
@@ -74,6 +80,9 @@ function emptyState(user = null) {
     workouts: [],
     meals: [],
     weeklyReports: {},
+    mealDayStatuses: [],
+    gardenUnlocks: [],
+    gardenScene: { sceneId: "my-garden", items: [] },
     reminderDismissed: [],
   };
 }
@@ -109,6 +118,12 @@ async function loadUser(user) {
       weeklyTargetSessions: 4,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Taipei",
       aiConsentAt: null,
+      ageYears: null,
+      heightCm: null,
+      currentWeightKg: null,
+      energyFormulaCoefficient: null,
+      activityLevel: null,
+      aiNutritionConsentAt: null,
       setupComplete: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -119,11 +134,14 @@ async function loadUser(user) {
     return state;
   }
 
-  const [plans, workouts, meals, reports] = await Promise.all([
+  const [plans, workouts, meals, reports, mealDayStatuses, gardenUnlocks, gardenSnapshot] = await Promise.all([
     readRows("plans"),
     readRows("workouts"),
     readRows("mealRecords"),
     readRows("weeklyReports"),
+    readRows("mealDayStatus"),
+    readRows("gardenUnlocks"),
+    getDoc(doc(db, "users", user.uid, "gardenState", "main")),
   ]);
   const profile = toCache(profileSnapshot);
   delete profile.id;
@@ -133,6 +151,9 @@ async function loadUser(user) {
     workouts: workouts.sort((a, b) => new Date(b.performedAt) - new Date(a.performedAt)),
     meals: meals.sort((a, b) => new Date(b.mealAt) - new Date(a.mealAt)),
     weeklyReports: Object.fromEntries(reports.map((report) => [report.id, report])),
+    mealDayStatuses,
+    gardenUnlocks,
+    gardenScene: gardenSnapshot.exists() ? { ...toCache(gardenSnapshot), id: undefined } : { sceneId: "my-garden", items: [] },
     reminderDismissed: [],
   };
   return state;
@@ -248,11 +269,11 @@ export const repository = {
   async updateProfile(changes) {
     requireSignedIn();
     const allowed = {};
-    for (const key of ["displayName", "primaryGoal", "weeklyTargetSessions", "timeZone", "setupComplete"]) {
+    for (const key of ["displayName", "primaryGoal", "weeklyTargetSessions", "timeZone", "setupComplete", "ageYears", "heightCm", "currentWeightKg", "energyFormulaCoefficient", "activityLevel"]) {
       if (key in changes) allowed[key] = changes[key];
     }
-    if ("aiConsentAt" in changes) {
-      allowed.aiConsentAt = changes.aiConsentAt ? asTimestamp(changes.aiConsentAt) : null;
+    for (const key of ["aiConsentAt", "aiNutritionConsentAt"]) {
+      if (key in changes) allowed[key] = changes[key] ? asTimestamp(changes[key]) : null;
     }
     allowed.updatedAt = serverTimestamp();
     await setDoc(userRef(), allowed, { merge: true });
@@ -419,6 +440,46 @@ export const repository = {
     state.meals = state.meals.filter((item) => item.id !== id);
   },
 
+  async saveMealDayStatus(dateKey, complete) {
+    const owner = requireSignedIn();
+    const id = String(dateKey);
+    const data = { dateKey: id, complete: Boolean(complete), updatedAt: serverTimestamp() };
+    await setDoc(doc(db, "users", owner, "mealDayStatus", id), data);
+    state.mealDayStatuses = touchArray(state.mealDayStatuses, { ...data, id, updatedAt: nowIso() });
+    return clone(state.mealDayStatuses.find((item) => item.id === id));
+  },
+
+  async claimGardenDecoration(decoration) {
+    const owner = requireSignedIn();
+    if (state.gardenUnlocks.some((item) => item.id === decoration.id)) return false;
+    const data = {
+      catalogId: String(decoration.id),
+      unlockSource: decoration.event ? "season_event" : "minute_milestone",
+      milestoneMinutes: Math.max(0, Number(decoration.thresholdMinutes || 0)),
+      unlockedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, "users", owner, "gardenUnlocks", decoration.id), data);
+    state.gardenUnlocks = touchArray(state.gardenUnlocks, { ...data, id: decoration.id, unlockedAt: nowIso() });
+    return true;
+  },
+
+  async saveGardenScene(input) {
+    const owner = requireSignedIn();
+    const items = (input.items || []).slice(0, 30).map((item) => ({
+      instanceId: String(item.instanceId || uid()),
+      decorationId: String(item.decorationId || ""),
+      x: Math.max(0, Math.min(1, Number(item.x) || 0)),
+      y: Math.max(0, Math.min(1, Number(item.y) || 0)),
+      scale: Math.max(0.6, Math.min(1.4, Number(item.scale) || 1)),
+      rotation: Math.max(-45, Math.min(45, Number(item.rotation) || 0)),
+      layer: ["ground", "tree", "sky"].includes(item.layer) ? item.layer : "ground",
+    }));
+    const data = { sceneId: "my-garden", items, updatedAt: serverTimestamp() };
+    await setDoc(doc(db, "users", owner, "gardenState", "main"), data);
+    state.gardenScene = { sceneId: data.sceneId, items, updatedAt: nowIso() };
+    return clone(state.gardenScene);
+  },
+
   async saveWeeklyReport(weekKey, report) {
     const owner = requireSignedIn();
     const id = String(weekKey);
@@ -466,7 +527,7 @@ export const repository = {
 
   async deleteAllData() {
     const owner = requireSignedIn();
-    for (const collectionName of ["plans", "workouts", "mealRecords", "weeklyReports"]) {
+    for (const collectionName of ["plans", "workouts", "mealRecords", "weeklyReports", "mealDayStatus", "gardenUnlocks", "gardenState"]) {
       const snapshots = await getDocs(collection(db, "users", owner, collectionName));
       for (let offset = 0; offset < snapshots.docs.length; offset += 450) {
         const batch = writeBatch(db);

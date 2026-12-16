@@ -1,6 +1,8 @@
-import { localDateKey, mealTotals, startOfWeek } from "./logic.js?v=20261216-1";
+import { localDateKey, mealTotals, startOfWeek } from "./logic.js?v=20261216-2";
+import { getHabitTreeProgress } from "./garden.js?v=20261216-2";
 
 const DAY = 24 * 60 * 60 * 1000;
+export const ACTIVITY_FACTORS = { sedentary: 1.2, light: 1.375, moderate: 1.55, high: 1.725, veryHigh: 1.9 };
 const MUSCLE_RULES = [
   ["胸", /臥推|胸推|夾胸|飛鳥/],
   ["背", /下拉|划船|引體|面拉|硬舉/],
@@ -15,11 +17,6 @@ function dateOf(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function localHour(value) {
-  const date = dateOf(value);
-  return date ? date.getHours() : -1;
-}
-
 function samePeriod(date, start, end) {
   return date && date >= start && date < end;
 }
@@ -27,7 +24,13 @@ function samePeriod(date, start, end) {
 export function periodBounds(period = "week", offset = 0, now = new Date()) {
   let start;
   let end;
-  if (period === "month") {
+  if (period === "day") {
+    start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() + offset);
+    end = new Date(start);
+    end.setDate(end.getDate() + 1);
+  } else if (period === "month") {
     start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
     end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
   } else if (period === "year") {
@@ -46,6 +49,7 @@ export function periodBounds(period = "week", offset = 0, now = new Date()) {
 
 export function formatPeriod(bounds) {
   const { period, start, end } = bounds;
+  if (period === "day") return `${start.getFullYear()} 年 ${start.getMonth() + 1} 月 ${start.getDate()} 日`;
   if (period === "year") return `${start.getFullYear()} 年`;
   if (period === "month") return `${start.getFullYear()} 年 ${start.getMonth() + 1} 月`;
   const last = new Date(end);
@@ -197,14 +201,6 @@ export function analyzeData(state, period = "week", offset = 0, now = new Date()
   const mealDays = new Set(meals.map((meal) => localDateKey(meal.mealAt))).size;
   const macroKcal = { protein: nutrition.proteinG * 4, carbs: nutrition.carbsG * 4, fat: nutrition.fatG * 9 };
   const macroKcalTotal = macroKcal.protein + macroKcal.carbs + macroKcal.fat;
-  const mealTiming = { breakfast: 0, lunch: 0, dinner: 0, snack: 0 };
-  meals.forEach((meal) => {
-    const hour = localHour(meal.mealAt);
-    if (hour >= 5 && hour < 11) mealTiming.breakfast += 1;
-    else if (hour >= 11 && hour < 15) mealTiming.lunch += 1;
-    else if (hour >= 17 && hour < 22) mealTiming.dinner += 1;
-    else mealTiming.snack += 1;
-  });
   const dailyMeals = new Map();
   meals.forEach((meal) => {
     const key = localDateKey(meal.mealAt);
@@ -234,14 +230,6 @@ export function analyzeData(state, period = "week", offset = 0, now = new Date()
   const goalRate = eligibleWeeks.length ? Math.round((achievedWeeks / eligibleWeeks.length) * 100) : null;
   const currentWorkoutDays = new Set(workouts.map((item) => localDateKey(item.performedAt))).size;
   const allWorkoutDays = new Set((state.workouts || []).map((item) => localDateKey(item.performedAt))).size;
-  const workoutWeekCounts = new Map();
-  (state.workouts || []).forEach((item) => {
-    const date = dateOf(item.performedAt);
-    if (!date) return;
-    const key = localDateKey(startOfWeek(date));
-    workoutWeekCounts.set(key, (workoutWeekCounts.get(key) || 0) + 1);
-  });
-  const totalGoalWeeks = [...workoutWeekCounts.values()].filter((count) => count >= target).length;
   const totalWorkouts = state.workouts?.length || 0;
   const streak = longestCurrentStreak(state.workouts || [], now);
   const activeGroups = Object.entries(volumeByMuscle).filter(([name, value]) => name !== "其他 / 未分類" && value > 0);
@@ -260,29 +248,115 @@ export function analyzeData(state, period = "week", offset = 0, now = new Date()
     }), progress: 0, goal: 1 },
     { name: "有氧探索者", detail: "累積 10 次有氧紀錄", earned: (state.workouts || []).filter((item) => item.activityType === "cardio").length >= 10, progress: Math.min((state.workouts || []).filter((item) => item.activityType === "cardio").length, 10), goal: 10 },
   ];
-  const points = allWorkoutDays * 10 + totalGoalWeeks * 20;
-  const treeStages = ["種子", "發芽", "幼苗", "小樹", "成樹"];
-  const treeThresholdsMinutes = [0, 60, 300, 900, 1800];
   const totalTrainingMinutes = (state.workouts || []).reduce((sum, item) => sum + Math.max(0, Number(item.durationMin) || 0), 0);
-  const treeStageIndex = treeThresholdsMinutes.reduce((stage, threshold, index) => totalTrainingMinutes >= threshold ? index : stage, 0);
-  const currentTreeThreshold = treeThresholdsMinutes[treeStageIndex];
-  const nextTreeThreshold = treeThresholdsMinutes[Math.min(treeStageIndex + 1, treeThresholdsMinutes.length - 1)];
+  const tree = getHabitTreeProgress(totalTrainingMinutes);
   return {
     bounds, workouts, meals, buckets, nutrition, mealDays, macroKcal,
     macroShares: macroKcalTotal ? Object.fromEntries(Object.entries(macroKcal).map(([key, value]) => [key, Math.round(value / macroKcalTotal * 100)])) : null,
-    mealTiming, volumeByMuscle, exerciseVolumes, strengthVolume, setCount, repCount,
+    volumeByMuscle, exerciseVolumes, strengthVolume, setCount, repCount,
     cardioMinutes: cardio.reduce((sum, item) => sum + Number(item.durationMin || 0), 0),
     cardioCount: cardio.length, cardioAvgHeartRateBpm: avgHeartRate,
     heartRateCoverage: cardio.length ? heartRateRecords.length / cardio.length : 0,
     dailyMealWorkoutCorrelation: correlation(pairs), pairedDays: pairs.length,
     weeklyProgress, goalRate, currentWorkoutDays, streak, allWorkoutDays,
-    points, totalGoalWeeks, totalTrainingMinutes,
-    treeStage: treeStages[treeStageIndex], treeStageIndex,
-    treeNextStage: treeStages[Math.min(treeStageIndex + 1, treeStages.length - 1)],
-    treeCurrentThresholdMinutes: currentTreeThreshold,
-    treeNextThresholdMinutes: nextTreeThreshold,
-    treeProgress: nextTreeThreshold === currentTreeThreshold ? 100 : Math.min(100, Math.round((totalTrainingMinutes - currentTreeThreshold) / (nextTreeThreshold - currentTreeThreshold) * 100)),
+    totalTrainingMinutes,
+    treeStage: tree.stage.name, treeStageIndex: tree.stageIndex,
+    treeNextStage: tree.nextStage?.name || null,
+    treeCurrentThresholdMinutes: tree.stage.thresholdMinutes,
+    treeNextThresholdMinutes: tree.nextStage?.thresholdMinutes ?? null,
+    treeProgress: tree.progress,
     badges: badgeChecks,
+  };
+}
+
+export function calculateEnergyProfile(profile = {}) {
+  const age = Number(profile.ageYears);
+  const height = Number(profile.heightCm);
+  const weight = Number(profile.currentWeightKg);
+  const coefficient = profile.energyFormulaCoefficient;
+  const activity = ACTIVITY_FACTORS[profile.activityLevel];
+  if (!Number.isFinite(age) || age < 13 || age > 110 || !Number.isFinite(height) || height < 100 || height > 250 || !Number.isFinite(weight) || weight < 25 || weight > 350 || !["male", "female"].includes(coefficient) || !activity) {
+    return { bmrKcal: null, tdeeKcal: null, missing: true };
+  }
+  const bmr = 10 * weight + 6.25 * height - 5 * age + (coefficient === "male" ? 5 : -161);
+  return { bmrKcal: Math.round(bmr), tdeeKcal: Math.round(bmr * activity), activityFactor: activity, missing: false };
+}
+
+export function summarizeNutrition(state, period = "week", offset = 0, now = new Date()) {
+  const bounds = periodBounds(period, offset, now);
+  const meals = (state.meals || []).filter((item) => samePeriod(dateOf(item.mealAt), bounds.start, bounds.end));
+  const days = new Map();
+  for (const meal of meals) {
+    const key = localDateKey(meal.mealAt);
+    const total = loggedMealTotals(meal);
+    const existing = days.get(key) || { dateKey: key, mealCount: 0, caloriesKcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+    existing.mealCount += 1;
+    existing.caloriesKcal += total.caloriesKcal;
+    existing.proteinG += total.proteinG;
+    existing.carbsG += total.carbsG;
+    existing.fatG += total.fatG;
+    days.set(key, existing);
+  }
+  const statusMap = new Map((state.mealDayStatuses || []).map((status) => [status.dateKey, Boolean(status.complete)]));
+  const completeDays = [...statusMap].filter(([key, complete]) => complete && key >= localDateKey(bounds.start) && key < localDateKey(bounds.end)).map(([key]) => {
+    return days.get(key) || { dateKey: key, mealCount: 0, caloriesKcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+  });
+  const completeTotals = completeDays.reduce((sum, item) => ({
+    caloriesKcal: sum.caloriesKcal + item.caloriesKcal,
+    proteinG: sum.proteinG + item.proteinG,
+    carbsG: sum.carbsG + item.carbsG,
+    fatG: sum.fatG + item.fatG,
+  }), { caloriesKcal: 0, proteinG: 0, carbsG: 0, fatG: 0 });
+  const recordedTotals = [...days.values()].reduce((sum, item) => ({
+    caloriesKcal: sum.caloriesKcal + item.caloriesKcal,
+    proteinG: sum.proteinG + item.proteinG,
+    carbsG: sum.carbsG + item.carbsG,
+    fatG: sum.fatG + item.fatG,
+  }), { caloriesKcal: 0, proteinG: 0, carbsG: 0, fatG: 0 });
+  const completeDayKeys = new Set(completeDays.map((item) => item.dateKey));
+  const completeTrainingDays = (state.workouts || []).filter((item) => {
+    const key = localDateKey(item.performedAt);
+    return completeDayKeys.has(key) && samePeriod(dateOf(item.performedAt), bounds.start, bounds.end);
+  });
+  const energy = calculateEnergyProfile(state.profile);
+  const requiredCompleteDays = bounds.period === "week" ? 5 : 1;
+  const averageCompleteKcal = completeDays.length ? completeTotals.caloriesKcal / completeDays.length : null;
+  let comparison = "insufficient";
+  let intakeToTdeeRatio = null;
+  if (!energy.missing && completeDays.length >= requiredCompleteDays && averageCompleteKcal != null) {
+    intakeToTdeeRatio = averageCompleteKcal / energy.tdeeKcal;
+    comparison = intakeToTdeeRatio < 0.9 ? "below_reference" : intakeToTdeeRatio > 1.1 ? "above_reference" : "near_reference";
+  }
+  const trainingMinutes = completeTrainingDays.reduce((sum, item) => sum + Number(item.durationMin || 0), 0);
+  const trainingVolume = completeTrainingDays.reduce((sum, item) => sum + volumeOfWorkout(item), 0);
+  return {
+    bounds, meals, days: [...days.values()].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
+    completeDays, completeDayCount: completeDays.length, requiredCompleteDays,
+    recordedTotals, completeTotals, averageCompleteKcal,
+    energy, comparison, intakeToTdeeRatio,
+    trainingMinutes, trainingVolume,
+    macroKcal: { protein: completeTotals.proteinG * 4, carbs: completeTotals.carbsG * 4, fat: completeTotals.fatG * 9 },
+  };
+}
+
+export function buildNutritionAISummary(summary, period = "week") {
+  const energy = summary.energy || { missing: true, bmrKcal: null, tdeeKcal: null };
+  return {
+    period,
+    completeDays: Number(summary.completeDayCount || 0),
+    requiredCompleteDays: Number(summary.requiredCompleteDays || 1),
+    totals: {
+      caloriesKcal: Math.round(summary.completeTotals?.caloriesKcal || 0),
+      proteinG: Math.round(summary.completeTotals?.proteinG || 0),
+      carbsG: Math.round(summary.completeTotals?.carbsG || 0),
+      fatG: Math.round(summary.completeTotals?.fatG || 0),
+    },
+    bmrKcal: energy.bmrKcal,
+    tdeeKcal: energy.tdeeKcal,
+    averageIntakeKcalOnCompleteDays: summary.averageCompleteKcal == null ? null : Math.round(summary.averageCompleteKcal),
+    intakeComparison: summary.comparison || "insufficient",
+    trainingMinutes: Math.round(summary.trainingMinutes || 0),
+    strengthVolumeKgReps: Math.round(summary.trainingVolume || 0),
   };
 }
 
