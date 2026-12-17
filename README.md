@@ -1,4 +1,4 @@
-# 動見 MotionWell
+# MotionWell
 
 響應式運動管理 Web App，使用 HTML、CSS、原生 JavaScript ES Modules 與 Firebase。前端靜態網站部署至 GitHub Pages；使用 Firebase Authentication（Google）登入、Cloud Firestore 保存個人資料，並以 Firebase AI Logic 提供需使用者同意的 AI 餐點估算與每週回顧。LINE 整合不在本專案範圍內。
 

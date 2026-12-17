@@ -53,6 +53,9 @@ test("meal nutrition totals and lifting volume use recorded values without time-
   assert.equal(result.repCount, 18);
   assert.equal(result.volumeByMuscle["胸"], 240);
   assert.equal(result.volumeByMuscle["腿臀"], 400);
+  assert.ok(Math.abs(result.volumeByDetailedMuscle["胸大肌"] - 148.8) < 1e-8);
+  assert.ok(Math.abs(result.volumeByDetailedMuscle["股四頭肌"] - 220) < 1e-8);
+  assert.equal(result.volumeByDetailedMuscle["股二頭肌"], 40);
   assert.equal(result.cardioAvgHeartRateBpm, 150);
   assert.equal(result.cardioMinutes, 45);
   assert.equal("caloriesBurned" in result, false);

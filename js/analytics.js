@@ -11,6 +11,32 @@ const MUSCLE_RULES = [
   ["手臂", /彎舉|三頭|二頭|錘式/],
   ["核心", /平板|捲腹|抬膝|核心/],
 ];
+const DETAILED_MUSCLE_RULES = [
+  [/腿伸展|腿屈伸|leg extension/i, [["股四頭肌", 1]]],
+  [/腿彎舉|腿後勾|leg curl/i, [["股二頭肌", 1]]],
+  [/臀推|臀橋|hip thrust|glute bridge/i, [["臀大肌", 0.85], ["股二頭肌", 0.15]]],
+  [/羅馬尼亞硬舉|硬舉|RDL|deadlift/i, [["股二頭肌", 0.4], ["臀大肌", 0.35], ["斜方肌", 0.15], ["豎脊肌", 0.1]]],
+  [/小腿|提踵|calf raise/i, [["腓腸肌", 0.9], ["脛前肌", 0.1]]],
+  [/深蹲|腿推|弓箭步|登階|保加利亞/i, [["股四頭肌", 0.55], ["臀大肌", 0.3], ["股二頭肌", 0.1], ["腓腸肌", 0.05]]],
+  [/夾胸|飛鳥|pec deck|chest fly/i, [["胸大肌", 0.9], ["前三角肌", 0.1]]],
+  [/臥推|胸推|伏地挺身|俯臥撐|bench press/i, [["胸大肌", 0.62], ["前三角肌", 0.18], ["肱三頭肌", 0.2]]],
+  [/下拉|引體|引體向上|lat pulldown|pull.?up/i, [["背闊肌", 0.65], ["肱二頭肌", 0.2], ["後三角肌", 0.15]]],
+  [/划船|row/i, [["背闊肌", 0.55], ["斜方肌", 0.2], ["後三角肌", 0.1], ["肱二頭肌", 0.15]]],
+  [/面拉|反向飛鳥|肩後束/i, [["後三角肌", 0.7], ["斜方肌", 0.3]]],
+  [/肩推|過頭推|shoulder press/i, [["前三角肌", 0.5], ["中三角肌", 0.2], ["肱三頭肌", 0.3]]],
+  [/側平舉|側平拉|lateral raise/i, [["中三角肌", 0.85], ["斜方肌", 0.15]]],
+  [/彎舉|二頭|錘式|biceps curl/i, [["肱二頭肌", 0.75], ["前臂", 0.25]]],
+  [/三頭|肱三頭|triceps/i, [["肱三頭肌", 0.9], ["前臂", 0.1]]],
+  [/平板|捲腹|抬膝|核心|腹肌|crunch|plank/i, [["腹直肌", 0.7], ["腹外斜肌", 0.3]]],
+];
+const DETAILED_MUSCLE_DEFAULTS = {
+  胸: [["胸大肌", 0.7], ["前三角肌", 0.15], ["肱三頭肌", 0.15]],
+  背: [["背闊肌", 0.6], ["斜方肌", 0.25], ["後三角肌", 0.15]],
+  肩: [["前三角肌", 0.35], ["中三角肌", 0.4], ["後三角肌", 0.25]],
+  手臂: [["肱二頭肌", 0.45], ["肱三頭肌", 0.45], ["前臂", 0.1]],
+  腿臀: [["股四頭肌", 0.4], ["臀大肌", 0.25], ["股二頭肌", 0.25], ["腓腸肌", 0.1]],
+  核心: [["腹直肌", 0.7], ["腹外斜肌", 0.3]],
+};
 
 function dateOf(value) {
   const date = value instanceof Date ? new Date(value) : new Date(value);
@@ -61,6 +87,12 @@ function muscleFor(exerciseName = "", workoutTitle = "") {
   const text = `${exerciseName} ${workoutTitle}`;
   for (const [group, pattern] of MUSCLE_RULES) if (pattern.test(text)) return group;
   return "其他 / 未分類";
+}
+
+function detailedMusclesFor(exerciseName = "", workoutTitle = "") {
+  const text = `${exerciseName} ${workoutTitle}`;
+  for (const [pattern, loads] of DETAILED_MUSCLE_RULES) if (pattern.test(text)) return loads;
+  return DETAILED_MUSCLE_DEFAULTS[muscleFor(exerciseName, workoutTitle)] || [];
 }
 
 function volumeOfWorkout(workout) {
@@ -169,6 +201,7 @@ export function analyzeData(state, period = "week", offset = 0, now = new Date()
   const workouts = (state.workouts || []).filter((item) => samePeriod(dateOf(item.performedAt), bounds.start, bounds.end));
   const meals = (state.meals || []).filter((item) => samePeriod(dateOf(item.mealAt), bounds.start, bounds.end));
   const volumeByMuscle = {};
+  const volumeByDetailedMuscle = {};
   const exerciseVolumes = {};
   const cardio = workouts.filter((item) => item.activityType === "cardio");
   let setCount = 0;
@@ -177,6 +210,7 @@ export function analyzeData(state, period = "week", offset = 0, now = new Date()
   for (const workout of workouts) {
     for (const exercise of workout.exercises || []) {
       const muscle = muscleFor(exercise.name, workout.title);
+      const detailedMuscles = detailedMusclesFor(exercise.name, workout.title);
       for (const set of exercise.sets || []) {
         const reps = Number(set.reps) || 0;
         const weight = Number(set.weightKg) || 0;
@@ -185,6 +219,9 @@ export function analyzeData(state, period = "week", offset = 0, now = new Date()
         repCount += reps;
         strengthVolume += volume;
         volumeByMuscle[muscle] = (volumeByMuscle[muscle] || 0) + volume;
+        for (const [detail, share] of detailedMuscles) {
+          volumeByDetailedMuscle[detail] = (volumeByDetailedMuscle[detail] || 0) + volume * share;
+        }
         exerciseVolumes[exercise.name] = (exerciseVolumes[exercise.name] || 0) + volume;
       }
     }
@@ -253,7 +290,7 @@ export function analyzeData(state, period = "week", offset = 0, now = new Date()
   return {
     bounds, workouts, meals, buckets, nutrition, mealDays, macroKcal,
     macroShares: macroKcalTotal ? Object.fromEntries(Object.entries(macroKcal).map(([key, value]) => [key, Math.round(value / macroKcalTotal * 100)])) : null,
-    volumeByMuscle, exerciseVolumes, strengthVolume, setCount, repCount,
+    volumeByMuscle, volumeByDetailedMuscle, exerciseVolumes, strengthVolume, setCount, repCount,
     cardioMinutes: cardio.reduce((sum, item) => sum + Number(item.durationMin || 0), 0),
     cardioCount: cardio.length, cardioAvgHeartRateBpm: avgHeartRate,
     heartRateCoverage: cardio.length ? heartRateRecords.length / cardio.length : 0,

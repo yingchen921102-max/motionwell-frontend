@@ -3,57 +3,62 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6f8f5" />
-    <meta name="description" content="動見 MotionWell，讓運動、飲食與每週進步都一目了然。" />
-    <title>動見 MotionWell｜個人運動管理</title>
+    <meta name="theme-color" content="#142d40" />
+    <meta name="description" content="MotionWell，讓訓練、飲食與每週進步一目了然。" />
+    <title>MotionWell | 個人運動管理</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./styles.css?v=20261216-2" />
+    <link rel="stylesheet" href="./styles.css?v=20261217-1" />
     <script>
       window.__motionwellAppReady = false;
       (() => {
-        const showStartupError = (message) => {
+        const showStartupError = () => {
           if (window.__motionwellAppReady) return;
           const app = document.querySelector("#app");
           if (!app) return;
           const panel = document.createElement("main");
-          panel.style.cssText = "max-width:520px;margin:12vh auto;padding:28px;font:16px/1.7 system-ui,sans-serif;color:#20352d;background:#fff;border:1px solid #dce7df;border-radius:18px";
+          panel.style.cssText = "max-width:520px;margin:12vh auto;padding:28px;font:16px/1.7 system-ui,sans-serif;color:#142d40;background:#fffdf8;border:2px solid #142d40;border-top:6px solid #c64d32;border-radius:4px";
           const title = document.createElement("h1");
           title.style.cssText = "margin:0 0 10px;font-size:22px";
-          title.textContent = "動見暫時無法載入";
+          title.textContent = "MotionWell 暫時無法開啟";
           const description = document.createElement("p");
-          description.textContent = "前端程式或登入服務沒有正常啟動。請先重新整理；若仍出現此畫面，請把下方訊息回傳給專案維護者。";
-          const detail = document.createElement("code");
-          detail.style.cssText = "display:block;padding:12px;background:#f4f7f4;border-radius:8px;overflow-wrap:anywhere;font-size:13px";
-          detail.textContent = message;
-          const reload = document.createElement("a");
-          reload.href = window.location.href;
-          reload.style.cssText = "display:inline-block;margin-top:16px;color:#176b4d;font-weight:700";
-          reload.textContent = "重新載入頁面";
-          panel.append(title, description, detail, reload);
+          const directFile = window.location.protocol === "file:";
+          description.textContent = directFile
+            ? "直接點開電腦中的網頁檔案無法正常載入。請改用網站連結，或從本機預覽網址開啟。"
+            : "請確認網路連線後重新整理；若問題持續，請將網址提供給 MotionWell 維護者。";
+          panel.append(title, description);
+          const action = document.createElement("a");
+          action.style.cssText = "display:inline-block;margin-top:16px;color:#c64d32;font-weight:700";
+          if (directFile) {
+            action.href = "https://yingchen921102-max.github.io/motionwell-frontend/";
+            action.textContent = "開啟 MotionWell 網站";
+          } else {
+            action.href = window.location.href;
+            action.textContent = "重新載入頁面";
+          }
+          panel.append(action);
           app.replaceChildren(panel);
         };
         window.__showMotionwellStartupError = showStartupError;
         window.addEventListener("error", (event) => {
-          if (event.target === window) showStartupError(event.message || "JavaScript 執行錯誤");
+          if (event.target === window) showStartupError();
         }, true);
         window.addEventListener("unhandledrejection", (event) => {
-          const reason = event.reason;
-          showStartupError(reason?.message || String(reason || "登入或資料服務啟動失敗"));
+          showStartupError();
         });
         window.setTimeout(() => {
-          if (!window.__motionwellAppReady) showStartupError("登入服務超過 20 秒沒有回應；請重新整理，或稍後再試。");
+          if (!window.__motionwellAppReady) showStartupError();
         }, 20000);
       })();
     </script>
     <script type="module">
-      import("./js/app.js?v=20261216-2").catch((error) => {
+      import("./js/app.js?v=20261217-1").catch((error) => {
         console.error("MotionWell app bootstrap failed", error);
-        window.__showMotionwellStartupError?.(`${error?.name || "Error"}: ${error?.message || String(error)}`);
+        window.__showMotionwellStartupError?.();
       });
     </script>
   </head>
   <body>
-    <div id="app" aria-live="polite"><main style="max-width:520px;margin:12vh auto;padding:28px;font:16px system-ui,sans-serif;color:#20352d">正在載入動見…</main></div>
+    <div id="app" aria-live="polite"><main style="max-width:520px;margin:12vh auto;padding:28px;font:16px system-ui,sans-serif;color:#142d40">正在載入 MotionWell…</main></div>
     <div id="toast-region" class="toast-region" aria-live="assertive" aria-atomic="true"></div>
   </body>
 </html>
