@@ -1,12 +1,12 @@
-import { repository, localDate, atLocalTime } from "./repository.js?v=20261217-1";
-import { firebaseAI } from "./firebase-ai.js?v=20261217-1";
-import { analyzeData, buildNutritionAISummary, buildWeeklyAIContext, calculateEnergyProfile, formatPeriod, summarizeNutrition } from "./analytics.js?v=20261217-1";
-import { GARDEN_DECORATIONS, GARDEN_EVENTS, getDecorationStatus, getGardenEventStatus, getHabitTreeProgress, placeDecoration } from "./garden.js?v=20261217-1";
+import { repository, localDate, atLocalTime } from "./repository.js?v=20261217-2";
+import { firebaseAI } from "./firebase-ai.js?v=20261217-2";
+import { analyzeData, buildNutritionAISummary, buildWeeklyAIContext, calculateEnergyProfile, formatPeriod, summarizeNutrition } from "./analytics.js?v=20261217-2";
+import { GARDEN_DECORATIONS, GARDEN_EVENTS, getDecorationStatus, getGardenEventStatus, getHabitTreeProgress, placeDecoration } from "./garden.js?v=20261217-2";
 import {
   ACTIVITY_LABELS, GOALS, STATUS_LABELS, WEEKDAY_NAMES, compareWeeks, formatDate, formatLongDate,
   formatNumber, formatTime, formatWeekRange, getGreeting, getTodayPlans, getWeekView, localDateKey,
   mealTotals, plansForWeek, startOfWeek, summarizeWeek, totalWorkoutSets, workoutsForWeek,
-} from "./logic.js?v=20261217-1";
+} from "./logic.js?v=20261217-2";
 
 const root = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
@@ -16,7 +16,8 @@ function pageFromHash() {
   return VALID_PAGES.has(page) ? page : "home";
 }
 let currentPage = pageFromHash();
-let plansWeekOffset = 0;
+let plansView = "week";
+let plansPeriodOffset = 0;
 let reportWeekOffset = 0;
 let reportPeriod = "week";
 let reportPeriodOffset = 0;
@@ -113,7 +114,7 @@ function button(label, action, opts = {}) {
 function navItems() {
   return [
     ["home", "首頁", "home"],
-    ["plans", "每週計畫", "calendar"],
+    ["plans", "運動計畫", "calendar"],
     ["records", "訓練紀錄", "activity"],
     ["meals", "餐點分析", "meal"],
     ["reports", "每週回顧", "chart"],
@@ -153,7 +154,7 @@ function renderMobileNav() {
 }
 
 function renderTopbar() {
-  const labels = { home: "首頁", plans: "每週計畫", records: "訓練紀錄", meals: "餐點分析", reports: "每週回顧", settings: "帳號與設定" };
+  const labels = { home: "首頁", plans: "運動計畫", records: "訓練紀錄", meals: "餐點分析", reports: "每週回顧", settings: "帳號與設定" };
   return `<header class="topbar"><div class="breadcrumb">MotionWell <span aria-hidden="true">/</span> <strong>${labels[currentPage] || "首頁"}</strong></div><div class="top-actions"><span class="today-chip">${icon("calendar")}${formatLongDate(new Date())}</span><span class="top-divider"></span><button class="icon-button" type="button" data-route="settings" aria-label="開啟帳號與設定" title="帳號與設定"><span class="avatar" style="width:32px;height:32px">${esc(initials(repository.getState().profile.displayName))}</span></button></div></header>`;
 }
 
@@ -203,20 +204,72 @@ function renderHome(state) {
 }
 
 function renderPlans(state) {
-  const week = getWeekView(plansWeekOffset);
-  const plans = plansForWeek(state.plans, week);
-  const weekdayTiles = week.days.map((day, index) => {
-    const count = plans.filter((plan) => localDateKey(plan.scheduledAt) === day.key && plan.status !== "cancelled").length;
-    return `<button class="weekday date-select ${day.key === localDateKey(new Date()) ? "today" : ""}" type="button" data-action="plan-on-date" data-date="${day.key}" aria-label="在 ${day.key} 新增運動計畫"><span class="weekday-name">${WEEKDAY_NAMES[index]}</span><span class="weekday-date">${day.dayNumber}</span><span class="weekday-count">${count ? `${count} 項安排` : "—"}</span></button>`;
-  }).join("");
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  let rangeLabel = "";
+  let plans = [];
+  let calendarMarkup = "";
+  const countForDate = (dateKey) => state.plans.filter((plan) => localDateKey(plan.scheduledAt) === dateKey && plan.status !== "cancelled").length;
+  const dateTile = (date, extraClass = "") => {
+    const key = localDateKey(date);
+    const count = countForDate(key);
+    return `<button class="weekday date-select month-day ${key === localDateKey(today) ? "today" : ""} ${extraClass}" type="button" data-action="plan-on-date" data-date="${key}" aria-label="在 ${key} 新增運動計畫"><span class="weekday-date">${date.getDate()}</span><span class="weekday-count">${count ? `${count} 項` : "＋ 安排"}</span></button>`;
+  };
+
+  if (plansView === "day") {
+    const date = new Date(today);
+    date.setDate(date.getDate() + plansPeriodOffset);
+    const dateKey = localDateKey(date);
+    plans = state.plans.filter((plan) => localDateKey(plan.scheduledAt) === dateKey).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+    rangeLabel = plansPeriodOffset === 0 ? `今天 · ${formatDate(date, { month: "long", day: "numeric", weekday: "long" })}` : formatDate(date, { month: "long", day: "numeric", weekday: "long" });
+    const hours = new Set([6, 8, 10, 12, 14, 16, 18, 20, 22]);
+    plans.forEach((plan) => hours.add(Math.floor(new Date(plan.scheduledAt).getHours() / 2) * 2));
+    const agenda = [...hours].sort((a, b) => a - b).map((hour) => {
+      const slotPlans = plans.filter((plan) => Math.floor(new Date(plan.scheduledAt).getHours() / 2) * 2 === hour);
+      const events = slotPlans.map((plan) => {
+        const statusTag = plan.status === "completed" ? "tag" : plan.status === "skipped" ? "tag gray" : plan.status === "cancelled" ? "tag red" : "tag blue";
+        return `<article class="day-agenda-event"><div class="day-agenda-copy"><div><strong>${esc(plan.title)}</strong> <span class="${statusTag}">${STATUS_LABELS[plan.status] || STATUS_LABELS.planned}</span></div><small>${formatTime(plan.scheduledAt)} · ${ACTIVITY_LABELS[plan.activityType]} · ${plan.plannedDurationMin || "—"} 分鐘</small></div><div class="day-agenda-actions">${plan.status === "planned" ? `<button class="icon-button" type="button" data-action="complete-plan" data-id="${plan.id}" title="完成並記錄" aria-label="完成並記錄">${icon("check")}</button>` : ""}<button class="icon-button" type="button" data-action="edit-plan" data-id="${plan.id}" title="編輯計畫" aria-label="編輯計畫">${icon("edit")}</button><button class="icon-button" type="button" data-action="delete-plan" data-id="${plan.id}" title="刪除計畫" aria-label="刪除計畫">${icon("trash")}</button></div></article>`;
+      }).join("");
+      const time = `${String(hour).padStart(2, "0")}:00`;
+      return `<div class="day-agenda-slot"><time>${time}</time><div class="day-agenda-slot-content">${events || button("＋ 安排活動", "plan-at-time", { className: "day-slot-add", attrs: `data-date="${dateKey}" data-time="${time}"` })}</div></div>`;
+    }).join("");
+    calendarMarkup = `<div class="day-board"><div class="day-board-heading"><div><span class="eyebrow">DAILY SCHEDULE</span><h3>${rangeLabel}</h3><p>${plans.filter((plan) => plan.status !== "cancelled").length} 項安排 · 點選空白時段即可新增計畫</p></div>${button("新增當日計畫", "plan-on-date", { className: "btn-small btn-soft", attrs: `data-date="${dateKey}"` })}</div><div class="day-agenda">${agenda}</div></div>`;
+  } else if (plansView === "week") {
+    const week = getWeekView(plansPeriodOffset, today);
+    plans = plansForWeek(state.plans, week);
+    rangeLabel = formatWeekRange(week);
+    const weekdayTiles = week.days.map((day) => {
+      const count = countForDate(day.key);
+      return `<button class="weekday date-select ${day.key === localDateKey(today) ? "today" : ""}" type="button" data-action="plan-on-date" data-date="${day.key}" aria-label="在 ${day.key} 新增運動計畫"><span class="weekday-name">${day.dayName}</span><span class="weekday-date">${day.dayNumber}</span><span class="weekday-count">${count ? `${count} 項安排` : "＋ 安排"}</span></button>`;
+    }).join("");
+    calendarMarkup = `<div class="weekdays">${weekdayTiles}</div>`;
+  } else {
+    const monthStart = new Date(today.getFullYear(), today.getMonth() + plansPeriodOffset, 1);
+    const monthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
+    const gridStart = startOfWeek(monthStart);
+    const daysInMonth = Math.round((monthEnd - monthStart) / 86_400_000);
+    const dayOffset = (monthStart.getDay() + 6) % 7;
+    const cellCount = Math.ceil((dayOffset + daysInMonth) / 7) * 7;
+    rangeLabel = formatDate(monthStart, { year: "numeric", month: "long" });
+    plans = state.plans.filter((plan) => new Date(plan.scheduledAt) >= monthStart && new Date(plan.scheduledAt) < monthEnd).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+    const headings = WEEKDAY_NAMES.map((name) => `<div class="calendar-weekday">${name}</div>`).join("");
+    const monthTiles = Array.from({ length: cellCount }, (_, index) => {
+      const date = new Date(gridStart);
+      date.setDate(date.getDate() + index);
+      return dateTile(date, date.getMonth() === monthStart.getMonth() ? "" : "month-day-outside");
+    }).join("");
+    calendarMarkup = `<div class="calendar-month-headings">${headings}</div><div class="calendar-month-grid">${monthTiles}</div>`;
+  }
+
   const planRows = plans.length ? `<div class="plan-list">${plans.map((plan) => {
     const date = new Date(plan.scheduledAt);
     const statusTag = plan.status === "completed" ? "tag" : plan.status === "skipped" ? "tag gray" : plan.status === "cancelled" ? "tag red" : "tag blue";
-    return `<article class="plan-row"><div class="plan-date-block"><strong>${date.getDate()} 日</strong><span>${WEEKDAY_NAMES[(date.getDay() + 6) % 7]} · ${formatTime(plan.scheduledAt)}</span></div><div class="plan-row-content"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 class="plan-row-title">${esc(plan.title)}</h3><span class="${statusTag}">${STATUS_LABELS[plan.status] || STATUS_LABELS.planned}</span></div><div class="plan-row-meta"><span>${ACTIVITY_LABELS[plan.activityType]}</span><span>${plan.plannedDurationMin || "—"} 分鐘</span><span>提醒 ${plan.reminderEnabled ? "開啟" : "關閉"}</span></div></div><div class="plan-row-actions">${plan.status === "planned" ? `<button class="icon-button" type="button" data-action="complete-plan" data-id="${plan.id}" title="完成並記錄" aria-label="完成並記錄">${icon("check")}</button>` : ""}<button class="icon-button" type="button" data-action="edit-plan" data-id="${plan.id}" title="編輯計畫" aria-label="編輯計畫">${icon("edit")}</button><button class="icon-button" type="button" data-action="delete-plan" data-id="${plan.id}" title="刪除計畫" aria-label="刪除計畫">${icon("trash")}</button></div></article>`;
-  }).join("")}</div>` : emptyState("這週還沒有計畫", "安排一次容易完成的活動，讓運動融入日常。", "calendar", "new-plan", "建立本週計畫");
-  return `<div class="page-head"><div><div class="eyebrow">MAKE ROOM FOR MOVEMENT</div><h1>每週計畫</h1><p class="page-subtitle">由你安排適合的時間，提醒只會在網站開啟期間顯示。</p></div><div class="head-actions">${button("新增計畫", "new-plan", { className: "btn-primary", icon: "plus" })}</div></div>
-    <section class="card card-pad"><div class="section-title"><div><h2>你的運動週曆</h2><p>點選日期後建立訓練安排</p></div><div class="week-toolbar"><button class="icon-button" type="button" data-action="plans-week-prev" aria-label="前一週">${icon("left")}</button><div class="week-label">${formatWeekRange(week)}</div><button class="icon-button" type="button" data-action="plans-week-next" aria-label="下一週">${icon("right")}</button>${plansWeekOffset !== 0 ? button("回到本週", "plans-week-today", { className: "btn-small" }) : ""}</div></div><div class="weekdays">${weekdayTiles}</div></section>
-    <section class="card card-pad" style="margin-top:18px"><div class="section-title"><div><h2>本週安排</h2><p>${plans.length} 項計畫</p></div><span class="tag">提醒僅限網站開啟時</span></div>${planRows}</section>`;
+    return `<article class="plan-row"><div class="plan-date-block"><strong>${plansView === "month" ? `${date.getMonth() + 1}月${date.getDate()}日` : `${date.getDate()} 日`}</strong><span>${WEEKDAY_NAMES[(date.getDay() + 6) % 7]} · ${formatTime(plan.scheduledAt)}</span></div><div class="plan-row-content"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 class="plan-row-title">${esc(plan.title)}</h3><span class="${statusTag}">${STATUS_LABELS[plan.status] || STATUS_LABELS.planned}</span></div><div class="plan-row-meta"><span>${ACTIVITY_LABELS[plan.activityType]}</span><span>${plan.plannedDurationMin || "—"} 分鐘</span><span>提醒 ${plan.reminderEnabled ? "開啟" : "關閉"}</span></div></div><div class="plan-row-actions">${plan.status === "planned" ? `<button class="icon-button" type="button" data-action="complete-plan" data-id="${plan.id}" title="完成並記錄" aria-label="完成並記錄">${icon("check")}</button>` : ""}<button class="icon-button" type="button" data-action="edit-plan" data-id="${plan.id}" title="編輯計畫" aria-label="編輯計畫">${icon("edit")}</button><button class="icon-button" type="button" data-action="delete-plan" data-id="${plan.id}" title="刪除計畫" aria-label="刪除計畫">${icon("trash")}</button></div></article>`;
+  }).join("")}</div>` : plansView === "day" ? `<div class="calendar-no-plans">這一天還沒有計畫，選擇上方時段即可安排。</div>` : emptyState(`這${plansView === "week" ? "週" : "個月"}還沒有計畫`, "安排一次容易完成的活動，讓運動融入日常。", "calendar");
+  const viewButtons = [["day", "日"], ["week", "週"], ["month", "月"]].map(([view, label]) => `<button type="button" class="period-tab ${plansView === view ? "active" : ""}" data-action="plans-view" data-view="${view}" aria-pressed="${plansView === view}">${label}</button>`).join("");
+  return `<div class="page-head"><div><div class="eyebrow">MAKE ROOM FOR MOVEMENT</div><h1>運動計畫</h1><p class="page-subtitle">由你安排適合的時間，提醒只會在網站開啟期間顯示。</p></div><div class="head-actions">${button("新增計畫", "new-plan", { className: "btn-primary", icon: "plus" })}</div></div>
+    <section class="card card-pad plans-calendar-card"><div class="plans-calendar-toolbar"><div class="period-tabs" role="group" aria-label="日曆顯示方式">${viewButtons}</div><div class="week-toolbar"><button class="icon-button" type="button" data-action="plans-period-prev" aria-label="前一${plansView === "day" ? "日" : plansView === "week" ? "週" : "月"}">${icon("left")}</button><strong class="week-label">${rangeLabel}</strong><button class="icon-button" type="button" data-action="plans-period-next" aria-label="下一${plansView === "day" ? "日" : plansView === "week" ? "週" : "月"}">${icon("right")}</button>${plansPeriodOffset !== 0 ? button("回到今天", "plans-period-today", { className: "btn-small" }) : ""}</div></div><div class="calendar-board">${calendarMarkup}</div></section>
+    ${plansView === "day" ? "" : `<section class="card card-pad plans-period-list"><div class="section-title"><div><h2>${plansView === "week" ? "本週" : "本月"}安排</h2><p>${plans.length} 項計畫</p></div><span class="tag">提醒僅限網站開啟時</span></div>${planRows}</section>`}`;
 }
 
 function renderRecords(state) {
@@ -715,7 +768,7 @@ async function handlePlanSubmit(form) {
     status: existing?.status || "planned", completedWorkoutId: existing?.completedWorkoutId || null,
   });
   closeModal();
-  showToast(existing ? "計畫已更新" : "計畫已建立", "你可以在每週計畫中查看安排。", "success");
+  showToast(existing ? "計畫已更新" : "計畫已建立", "你可以在運動計畫中查看與調整。", "success");
 }
 
 async function handleWorkoutSubmit(form) {
@@ -841,6 +894,7 @@ root.addEventListener("click", async (event) => {
   }
   if (action === "new-plan") { modalState = { type: "plan", payload: {} }; render(); return; }
   if (action === "plan-on-date") { modalState = { type: "plan", payload: { date: actionButton.dataset.date } }; render(); return; }
+  if (action === "plan-at-time") { modalState = { type: "plan", payload: { date: actionButton.dataset.date, time: actionButton.dataset.time } }; render(); return; }
   if (action === "edit-plan") { modalState = { type: "plan", payload: { id } }; render(); return; }
   if (action === "complete-plan") {
     const plan = repository.getState().plans.find((item) => item.id === id);
@@ -848,9 +902,14 @@ root.addEventListener("click", async (event) => {
     return;
   }
   if (action === "delete-plan") { modalState = { type: "confirm", payload: { kind: "plan", id, title: "刪除這項計畫？", message: "刪除後無法復原此項運動計畫。" } }; render(); return; }
-  if (action === "plans-week-prev") { plansWeekOffset -= 1; render(); return; }
-  if (action === "plans-week-next") { plansWeekOffset += 1; render(); return; }
-  if (action === "plans-week-today") { plansWeekOffset = 0; render(); return; }
+  if (action === "plans-view") {
+    const view = actionButton.dataset.view;
+    if (["day", "week", "month"].includes(view)) { plansView = view; plansPeriodOffset = 0; render(); }
+    return;
+  }
+  if (action === "plans-period-prev") { plansPeriodOffset -= 1; render(); return; }
+  if (action === "plans-period-next") { plansPeriodOffset += 1; render(); return; }
+  if (action === "plans-period-today") { plansPeriodOffset = 0; render(); return; }
   if (action === "new-workout") { modalState = { type: "workout", payload: {} }; render(); return; }
   if (action === "edit-workout") { modalState = { type: "workout", payload: { id } }; render(); return; }
   if (action === "delete-workout") { modalState = { type: "confirm", payload: { kind: "workout", id, title: "刪除這筆訓練？", message: "刪除後無法復原，若此紀錄完成了計畫，該計畫將恢復為已安排。" } }; render(); return; }
